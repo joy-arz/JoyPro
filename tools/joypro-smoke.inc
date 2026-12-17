@@ -1,0 +1,132 @@
+// Test-only frame hook. The build script inserts this into a private copy of
+// game.cpp. No automated input or test entry point in either packaged client.
+{
+	static unsigned ms = 0, stage = 0, next = 700;
+	static bool sawLive = false, sawReplay = false;
+	ms += delta_time;
+	auto snap = [&](const char* name) {
+		auto* image = driver->createScreenShot();
+		if(!image || !driver->writeImageToFile(image, Utils::ToPathString(name).data()))
+			std::_Exit(2);
+		image->drop();
+		fprintf(stderr, "capture %s: phase=%d turn=%d cue=%u replay=%d\n", name, joy.duel.phase, dInfo.turn, joy.duel.remainingMs, dInfo.isReplay);
+	};
+	if(ms > 24000) {
+		fprintf(stderr, "timeout: stage=%u msg=%u inDuel=%d live=%d replay=%d\n", stage, dInfo.curMsg, dInfo.isInDuel, sawLive, sawReplay);
+		std::_Exit(3);
+	}
+	if(ms >= next) {
+		next = ms + 100;
+		switch(stage) {
+		case 0:
+			snap("home.png");
+			wMainMenu->setVisible(false);
+			gSettings.window->setVisible(true);
+			++stage;
+			break;
+		case 1:
+			snap("settings.png");
+			gSettings.window->setVisible(false);
+			RefreshDeck(cbDBDecks);
+			if(!cbDBDecks->getItemCount())
+				std::_Exit(7);
+			cbDBDecks->setSelected(0);
+			deckBuilder.SetCurrentDeckFromFile(Utils::ToPathString(cbDBDecks->getItem(0)), true);
+			deckBuilder.Initialize();
+			ShowCardInfo(63977008);
+			stage = 10;
+			next = ms + 500;
+			break;
+		case 10:
+			snap("deck.png");
+			deckBuilder.Terminate(false);
+			gGameConfig->joyTheme = 0;
+			dInfo.isFirst = true;
+			SingleMode::singleSignal.SetNoWait(false);
+			SingleMode::StartPlay(SingleMode::DuelOptions{"./puzzles/joypro-smoke.lua"});
+			stage = 2;
+			break;
+		case 2:
+			if(dInfo.curMsg == MSG_SELECT_IDLECMD && !dField.summonable_cards.empty() && btnEP->isVisible()) {
+				ShowCardInfo(1184620);
+				stage = 11;
+				next = ms + 420;
+			}
+			break;
+		case 11:
+			// A temporary external pics/ fixture is configured for this card.
+			if(!gGameConfig->joyLibrary.empty() && imageManager.GetTextureCard(1184620, imgType::ART) == imageManager.tUnknown)
+				std::_Exit(8);
+			snap("desk.png");
+			wChat->setVisible(true);
+			AddChatMsg(L"Good luck!", 0, 0);
+			AddChatMsg(L"Have fun.", 0, 1);
+			wInfos->setActiveTab(2);
+			stage = 12;
+			next = ms + 220;
+			break;
+		case 12:
+			snap("chat.png");
+			wChat->setVisible(false);
+			ClearChatMsg();
+			wInfos->setActiveTab(0);
+			DuelClient::SetResponseI(0);
+			DuelClient::SendResponse();
+			stage = 3;
+			break;
+		case 3:
+			if(dInfo.curMsg == MSG_SELECT_PLACE && !DuelClient::answered) {
+				uint8_t zone[]{0, LOCATION_MZONE, 2};
+				DuelClient::SetResponseB(zone, sizeof(zone));
+				DuelClient::SendResponse();
+			}
+			if(joy.duel.remainingMs && joy.duel.remainingMs < 1020 && !sawLive) {
+				snap("summon.png");
+				sawLive = true;
+			}
+			if(dInfo.curMsg == MSG_SELECT_IDLECMD && dField.hand[0].empty() && btnEP->isVisible() && !joy.duel.remainingMs) {
+				DuelClient::SetResponseI(7);
+				DuelClient::SendResponse();
+				++stage;
+			}
+			break;
+		case 4:
+			if(wFileSave->isVisible() && fadingList.empty()) {
+				ebFileSaveName->setText(L"joypro-test");
+				saveReplay = true;
+				wFileSave->setVisible(false);
+				replaySignal.Set();
+				++stage;
+				next = ms + 900;
+			}
+			break;
+		case 5:
+			if(!dInfo.isInDuel && !dInfo.isSingleMode) {
+				if(!ReplayMode::cur_replay.OpenReplay(EPRO_TEXT("replay/joypro-test.yrpX")))
+					std::_Exit(4);
+				ReplayMode::cur_replay.Rewind();
+				gGameConfig->joyTheme = 1;
+				wSinglePlay->setVisible(false);
+				mTopMenu->setVisible(false);
+				wCardImg->setVisible(true);
+				wInfos->setVisible(true);
+				wPhase->setVisible(true);
+				device->setEventReceiver(&dField);
+				if(!ReplayMode::StartReplay(0, false))
+					std::_Exit(5);
+				++stage;
+			}
+			break;
+		case 6:
+			if(dInfo.isReplay && joy.duel.remainingMs && joy.duel.remainingMs < 1000 && !sawReplay) {
+				snap("arena.png");
+				sawReplay = true;
+			}
+			if(dInfo.isReplay && wMessage->isVisible() && fadingList.empty()) {
+				fprintf(stderr, "Replay end: live=%d replay=%d\n", sawLive, sawReplay);
+				std::_Exit(sawLive && sawReplay ? 0 : 6);
+			}
+			break;
+		}
+	}
+}

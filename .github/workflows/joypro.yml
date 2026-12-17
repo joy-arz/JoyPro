@@ -1,0 +1,128 @@
+name: JoyPro release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: New release tag (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+concurrency: joypro-release
+
+jobs:
+  build:
+    if: github.repository == 'joy-arz/JoyPro' && github.ref == 'refs/heads/master'
+    runs-on: macos-15
+    timeout-minutes: 55
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      JOBS: "3"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Validate release version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - name: Provision pinned client dependencies
+        run: |
+          brew install sevenzip mingw-w64
+          bash tools/joypro-ci.sh
+      - name: Test library import
+        run: |
+          clang++ -std=c++17 -Igframe tools/joypro-library-test.cpp -o build-local/library-test
+          build-local/library-test "$(mktemp -d)"
+      - name: Build Apple Silicon and exercise puzzle and replay
+        run: |
+          bash tools/joypro-build.sh mac
+          bash tools/joypro-stage.sh mac
+          python3 tools/joypro-smoke.py
+      - name: Build Windows client and standalone test harness
+        run: |
+          bash tools/joypro-build.sh windows
+          bash tools/joypro-stage.sh windows
+          python3 tools/joypro-smoke.py --windows
+      - name: Package clean releases and corresponding source
+        run: |
+          python3 tools/joypro-release.py
+          cd build-local/release
+          shasum -a 256 -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: build-local/release/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-test
+          path: |
+            build-local/smoke.exe
+            tools/joypro-smoke.lua
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-native-captures
+          path: build-local/smoke-*/*.png
+          retention-days: 7
+
+  windows-test:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-test
+      - name: Exercise Windows updater, offline duel and replay
+        shell: pwsh
+        run: |
+          7z x JoyPro-Windows-x86.zip -y | Out-Null
+          if ($LASTEXITCODE) { throw "Extraction failed" }
+          Copy-Item build-local/smoke.exe JoyPro-Windows-x86/
+          Copy-Item tools/joypro-smoke.lua JoyPro-Windows-x86/puzzles/
+          Set-Location JoyPro-Windows-x86
+          .\JoyPro.exe -c | Tee-Object -FilePath update-results.txt
+          if ($LASTEXITCODE -or !(Test-Path repositories/joypro-cdb/cards.cdb)) { throw "Database update failed" }
+          if (!(Test-Path repositories/lflists/0TCG.lflist.conf)) { throw "List update failed" }
+          .\smoke.exe -m -r
+          if ($LASTEXITCODE -or !(Test-Path arena.png)) { throw "Windows replay check failed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-native-captures
+          path: |
+            JoyPro-Windows-x86/*.png
+            JoyPro-Windows-x86/error.log
+            JoyPro-Windows-x86/update-results.txt
+          retention-days: 7
+
+  publish:
+    needs: [build, windows-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+      - name: Publish tested builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "JoyPro $TAG — Tournament Desk & Arcane Arena" --prerelease \
+            --notes "Unofficial native EDOPro fork. Extract the entire ZIP into a writable folder. First launch needs internet for Project Ignis data; wait for Repositories to finish. Use Settings / Profile → EDOPro files for decks and cached pictures. No card art, WindBot or official private image endpoint included. macOS arm64 is ad-hoc signed, not notarized. Windows x86 uses OpenGL. Early build: the normal summon effect is implemented, not the full browser effects study. Corresponding source, including submodules, is in JoyPro-source.tar.gz. AGPL-3.0-or-later." \
+            JoyPro-macOS-arm64.zip JoyPro-Windows-x86.zip JoyPro-source.tar.gz SHA256SUMS.txt

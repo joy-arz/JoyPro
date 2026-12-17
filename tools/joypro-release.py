@@ -1,0 +1,86 @@
+"""Assemble clean public packages exclusively from an Actions checkout."""
+from pathlib import Path
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import tarfile
+import zipfile
+
+root = Path(__file__).resolve().parents[1]
+os.chdir(root)
+release = root / "build-local/release"
+release.mkdir()
+dist = root / "build-local/dist"
+sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+
+def tree(src, dest, *exclude):
+    shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".git*", ".DS_Store", *exclude))
+
+for platform, triplet in [("mac", "vcpkg/installed/arm64-osx"), ("windows", "win/installed/x86-mingw-static")]:
+    folder = "JoyPro-macOS-arm64" if platform == "mac" else "JoyPro-Windows-x86"
+    out = root / "build-local" / folder
+    out.mkdir()
+    if platform == "mac":
+        tree("bin/JoyPro-mac/JoyPro.app", out / "JoyPro.app")
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", out / "JoyPro.app"], check=True)
+    else:
+        shutil.copy("bin/JoyPro-windows/JoyPro.exe", out)
+    # Do not publish personal preferences, update checkouts, pictures, BGM,
+    # third-party skins, official icons, cached binaries or replay files.
+    for sub in ("config", "fonts", "deck", "script"):
+        tree(dist / sub, out / sub)
+    tree(dist / "textures", out / "textures", "AppIcon.png", "Backup", "roombrowser")
+    tree("textures/joypro", out / "textures/joypro")
+    tree(dist / "sound", out / "sound", "BGM", "activate.wav", "destroyed.wav", "specialsummon.wav")
+    for foldername in ("skin", "expansions", "puzzles", "pics"):
+        (out / foldername).mkdir()
+    conf = out / "config/system.conf"
+    lines = [line for line in conf.read_text().splitlines() if not line.startswith(("skin =", "showFPS =", "topdown_view =", "enable_music ="))]
+    conf.write_text("\n".join(lines + ["skin = none", "showFPS = 0", "topdown_view = 1", "enable_music = 0", ""]))
+    # EDOPro processes repos in reverse order. Load the base database first,
+    # then the release's official Delta overrides. Fetch it from Ignis rather
+    # than republishing third-party card text in this archive.
+    config = out / "config/configs.json"
+    data = json.loads(config.read_text())
+    data["repos"].append({"url": "https://github.com/ProjectIgnis/BabelCDB",
+                          "repo_name": "Project Ignis card database",
+                          "repo_path": "./repositories/joypro-cdb", "data_path": "",
+                          "should_update": True, "should_read": True})
+    config.write_text(json.dumps(data, indent=2) + "\n")
+    tree("notices", out / "notices")
+    for f in ("LICENSE", "COPYING", "JOYPRO.md"):
+        shutil.copy(f, out)
+    for dep in ("Irrlicht", "ocgcore"):
+        shutil.copy(f"subprojects/{dep}/LICENSE", out / "notices" / f"LICENSE.{dep}")
+    for notice in (root / "build-local" / triplet / "share").glob("*/copyright"):
+        shutil.copy(notice, out / "notices" / f"copyright.{notice.parent.name}")
+    (out / "START-HERE.txt").write_text(
+        "JoyPro — unofficial EDOPro fork, AGPL v3 or later.\n"
+        "Extract the entire folder somewhere writable. Launch JoyPro from inside it.\n"
+        "First launch requires Internet. Wait for all four repositories to finish before playing.\n"
+        "Keep your personal decks in deck/, never under repositories/. No card artwork is bundled.\n"
+        "Open Settings / Profile > EDOPro files to import decks and link your picture folder.\n"
+        f"Source and build instructions: https://github.com/joy-arz/JoyPro/tree/{sha}\n"
+        "Download the matching JoyPro-source.tar.gz from the same GitHub release.\n")
+    with zipfile.ZipFile(release / f"{folder}.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        for path in sorted(out.rglob("*")):
+            if path.is_symlink() or ".git" in path.parts:
+                raise ValueError(path)
+            z.write(path, path.relative_to(out.parent))
+
+# GitHub's automatic source download omits the vendored submodule contents.
+# Use Git's tracked paths only, including the pinned nested Lua checkout.
+with tarfile.open(release / "JoyPro-source.tar.gz", "w:gz") as archive:
+    for folder in (".", "subprojects/Irrlicht", "subprojects/ocgcore", "subprojects/ocgcore/lua/src"):
+        paths = subprocess.check_output(["git", "-C", folder, "ls-files", "-z"]).decode().split("\0")
+        for name in paths:
+            file = Path(folder) / name
+            if not name or file.is_dir() or str(file).startswith("ios-assets/") or file.name in {"ygopro.ico", "ygopro.icns"}:
+                continue
+            archive.add(file, arcname=Path("JoyPro-source") / file, recursive=False)
+with (release / "SHA256SUMS.txt").open("w") as sums:
+    for path in sorted(release.iterdir()):
+        if path.name != "SHA256SUMS.txt":
+            sums.write(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n")

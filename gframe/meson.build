@@ -41,6 +41,8 @@ ygopro_sources = [
 	'event_handler.cpp',
 	'game_config.cpp',
 	'game.cpp',
+	'joy_hud.cpp',
+	'joy_skin.cpp',
 	'generic_duel.cpp',
 	'gframe.cpp',
 	'image_downloader.cpp',

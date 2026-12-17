@@ -50,6 +50,7 @@ ClientField::ClientField() {
 }
 
 void ClientField::Clear() {
+	mainGame->joy.duel = {};
 	auto ClearVector = [](auto& vec) {
 		for(auto& pcard : vec)
 			delete pcard;

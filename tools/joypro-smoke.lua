@@ -1,0 +1,11 @@
+-- Offline UI test fixture, never part of the production script search path.
+Debug.SetAIName("Smoke test")
+Debug.ReloadFieldBegin(DUEL_ATTACK_FIRST_TURN+DUEL_SIMPLE_AI+DUEL_PSEUDO_SHUFFLE,5)
+Debug.SetPlayerInfo(0,8000,0,0)
+Debug.SetPlayerInfo(1,6400,0,0)
+Debug.AddCard(1184620,0,0,LOCATION_HAND,0,POS_FACEDOWN)
+Debug.AddCard(1784619,1,1,LOCATION_MZONE,1,POS_FACEUP_ATTACK)
+Debug.AddCard(2118022,0,0,LOCATION_MZONE,0,POS_FACEUP_ATTACK)
+Debug.AddCard(2311603,1,1,LOCATION_GRAVE,0,POS_FACEUP)
+Debug.ReloadFieldEnd()
+aux.BeginPuzzle()

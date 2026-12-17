@@ -2961,6 +2961,7 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 		Play(SoundManager::SFX::PHASE);
 		const auto phase = BufferIO::Read<uint16_t>(pbuf);
 		auto lock = LockIf();
+		mainGame->joy.duel.phase = phase;
 		mainGame->btnDP->setVisible(false);
 		mainGame->btnDP->setSubElement(false);
 		mainGame->btnSP->setVisible(false);
@@ -3035,9 +3036,7 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 			break;
 		}
 		if(!mainGame->dInfo.isCatchingUp) {
-			mainGame->showcard = 101;
-			mainGame->WaitFrameSignal(40, lock);
-			mainGame->showcard = 0;
+			mainGame->AddLog(epro::format(L"{}   /   {}", mainGame->dInfo.turn, event_string));
 		}
 		return true;
 	}
@@ -3279,19 +3278,25 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 	}
 	case MSG_SUMMONING: {
 		const auto code = BufferIO::Read<uint32_t>(pbuf);
-		/*CoreUtils::loc_info info = CoreUtils::ReadLocInfo(pbuf, mainGame->dInfo.compat_mode);*/
 		if(!PlayChant(SoundManager::CHANT::SUMMON, code))
 			Play(SoundManager::SFX::SUMMON);
 		if(!mainGame->dInfo.isCatchingUp) {
 			std::unique_lock<epro::mutex> lock(mainGame->gMutex);
 			event_string = epro::sprintf(gDataManager->GetSysString(1603), gDataManager->GetName(code));
-			mainGame->showcardcode = code;
-			mainGame->showcarddif = 0;
-			mainGame->showcardp = 0;
-			mainGame->showcard = 7;
-			mainGame->WaitFrameSignal(30, lock);
-			mainGame->showcard = 0;
-			mainGame->WaitFrameSignal(11, lock);
+			if(code)
+				mainGame->AddLog(event_string);
+			// A normal summon announcement is not a successful resolution.
+			// Store only the public zone; never hold a ClientCard across frames.
+			const bool compat = mainGame->dInfo.compat_mode;
+			if(code && len >= (compat ? 8u : 14u)) {
+				const auto loc = CoreUtils::ReadLocInfo(pbuf, compat);
+				if(loc.controler < 2 && loc.location == LOCATION_MZONE && loc.sequence < 7 && (loc.position & POS_FACEUP)) {
+					auto& cue = mainGame->joy.duel;
+					cue.player = mainGame->LocalPlayer(loc.controler);
+					cue.sequence = static_cast<uint8_t>(loc.sequence);
+					cue.remainingMs = 1150;
+				}
+			}
 		}
 		return true;
 	}

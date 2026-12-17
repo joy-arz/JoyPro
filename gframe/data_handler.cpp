@@ -1,4 +1,5 @@
 #include "data_handler.h"
+#include "joy_library.h"
 #include <irrlicht.h>
 #include "config.h"
 #include "cli_args.h"
@@ -52,6 +53,8 @@ void DataHandler::LoadArchivesDB() {
 }
 
 void DataHandler::LoadPicUrls() {
+	if(joypro::validSource(configs->joyPictureURL))
+		imageDownloader->AddDownloadResource({ configs->joyPictureURL, imgType::ART });
 	for(auto& _config : { &configs->user_configs, &configs->configs }) {
 		const auto& config = *_config;
 		auto it = config.find("urls");

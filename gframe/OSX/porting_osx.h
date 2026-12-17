@@ -8,6 +8,7 @@ namespace porting {
 void setupMenuBar(void (*fullscreenCallback)());
 
 void toggleFullScreen();
+bool reduceMotion();
 
 std::string getWindowRect(void* window);
 void setWindowRect(void* window, const char* rect_string);

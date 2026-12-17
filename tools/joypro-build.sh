@@ -1,0 +1,30 @@
+#!/bin/bash
+# Local incremental build on an arm64 Mac with pre-provisioned toolchains.
+# No deployment, network, copying into installed games, or modification of prefs.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case ${1:-} in
+  mac)
+    build-local/premake5 gmake2 --architecture=arm64 --no-core=true \
+      --vcpkg-root=build-local/vcpkg --no-direct3d --no-joystick=true --sound=miniaudio
+    # Irrlicht already includes JPEG 9; linking an external JPEG 6 breaks loading.
+    make -C build -j"${JOBS:-4}" config=release_arm64 AR=ar ygoprodll
+    ;;
+  windows)
+    cd build-local
+    mkdir -p win-src
+    for path in premake5.lua gframe sfAudio subprojects tools; do
+      test -e "win-src/$path" || ln -s "../../$path" "win-src/$path"
+    done
+    # The cache uses a different C++ exception ABI from Homebrew MinGW.
+    i686-w64-mingw32-g++ -std=c++17 -Os -Iwin/installed/x86-mingw-static/include \
+      -c format.cc -o format.o
+    cd win-src
+    ../premake5 gmake2 --os=windows --architecture=x86 --no-core=true \
+      --vcpkg-root=../win --no-direct3d --no-irrlicht-vendored-deps --no-joystick=true --sound=miniaudio
+    make -C build -j"${JOBS:-3}" config=release_win32 CC=i686-w64-mingw32-gcc \
+      CXX=i686-w64-mingw32-g++ AR=i686-w64-mingw32-ar RESCOMP=i686-w64-mingw32-windres \
+      LDFLAGS='../../format.o -Wl,--undefined=__imp___vsnprintf -lmsvcrt-os' ygoprodll
+    ;;
+  *) echo "Use: bash tools/joypro-build.sh mac|windows" >&2; exit 2 ;;
+esac

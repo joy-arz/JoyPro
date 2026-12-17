@@ -33,7 +33,7 @@ struct SImageGUISkinConfig {
 	video::SColor CheckBoxColor;
 };
 
-class CImageGUISkin final : public IGUISkin {
+class CImageGUISkin : public IGUISkin {
 public:
 	CImageGUISkin(video::IVideoDriver* videoDriver, IGUISkin* fallbackSkin);
 	~CImageGUISkin() override;

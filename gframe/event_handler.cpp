@@ -1814,6 +1814,21 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event, bool& stopPropagation)
 			break;
 		}
 		case irr::gui::EGET_BUTTON_CLICKED: {
+			if(event.GUIEvent.Caller == mainGame->joy.deckFolder || event.GUIEvent.Caller == mainGame->joy.settingsFolder) {
+				mainGame->OpenJoyDeckFolder();
+				return true;
+			}
+			if(event.GUIEvent.Caller == mainGame->gSettings.linkLibrary || event.GUIEvent.Caller == mainGame->gSettings.copyDecks) {
+				mainGame->ConfigureJoyLibrary(event.GUIEvent.Caller == mainGame->gSettings.copyDecks);
+				return true;
+			}
+			for(int i = 0; i < 6; ++i) {
+				if(event.GUIEvent.Caller == mainGame->gSettings.badges[i]) {
+					mainGame->gSettings.joyEmblem->setSelected(i);
+					gGameConfig->joyEmblem = static_cast<uint8_t>(i);
+					return true;
+				}
+			}
 			if(mainGame->fadingList.size() || !IsTrulyVisible(event.GUIEvent.Caller)) {
 				stopPropagation = true;
 				return true;
@@ -1821,6 +1836,7 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event, bool& stopPropagation)
 			switch(id) {
 			case BUTTON_CLEAR_LOG: {
 				mainGame->lstLog->clear();
+				mainGame->RefreshJoyHistory();
 				mainGame->logParam.clear();
 				return true;
 			}
@@ -2081,6 +2097,14 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event, bool& stopPropagation)
 			break;
 		}
 		case irr::gui::EGET_EDITBOX_CHANGED: {
+			auto* caller = event.GUIEvent.Caller;
+			if(caller == mainGame->gSettings.joyName) {
+				mainGame->ebNickName->setText(caller->getText());
+				mainGame->ebNickNameOnline->setText(caller->getText());
+				return true;
+			}
+			if(id == EDITBOX_NICKNAME)
+				mainGame->gSettings.joyName->setText(caller->getText());
 			switch(id) {
 			case EDITBOX_NUMERIC: {
 				std::wstring tmp(event.GUIEvent.Caller->getText());
@@ -2127,6 +2151,16 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event, bool& stopPropagation)
 			break;
 		}
 		case irr::gui::EGET_COMBO_BOX_CHANGED: {
+			auto& joy = mainGame->gSettings;
+			auto changed = [&](irr::gui::IGUIComboBox* box, uint8_t& value) {
+				if(event.GUIEvent.Caller != box || box->getSelected() < 0)
+					return false;
+				value = static_cast<uint8_t>(box->getSelected());
+				return true;
+			};
+			if(changed(joy.joyTheme, gGameConfig->joyTheme) || changed(joy.joyMotion, gGameConfig->joyMotion)
+				|| changed(joy.joyEmblem, gGameConfig->joyEmblem) || changed(joy.joyInk, gGameConfig->joyInk))
+				return true;
 			switch(id) {
 			case COMBOBOX_VSYNC: {
 				gGameConfig->vsync = mainGame->gSettings.cbVSync->getSelected();

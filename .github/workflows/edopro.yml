@@ -1,5 +1,6 @@
 name: Build EDOPro
-on: [push, pull_request]
+# Upstream deployment is not used by the fork. JoyPro releases are separate.
+on: workflow_dispatch
 env:
   COVERS_URL: ${{ secrets.COVERS_URL }}
   DEPENDENCIES_BASE_URL: https://github.com/edo9300/edopro-vcpkg-cache/releases/latest/download

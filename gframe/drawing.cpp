@@ -88,7 +88,9 @@ void Game::DrawBackGround() {
 	};
 
 	//draw field
-	DrawTextureRect(matManager.vField, DrawFieldSpell() ? imageManager.tFieldTransparent[three_columns][tfield] : imageManager.tField[three_columns][tfield]);
+	const bool fieldSpell = DrawFieldSpell();
+	if(!DrawJoyZones())
+		DrawTextureRect(matManager.vField, fieldSpell ? imageManager.tFieldTransparent[three_columns][tfield] : imageManager.tField[three_columns][tfield]);
 
 	driver->setMaterial(matManager.mBackLine);
 	//select field
@@ -373,14 +375,18 @@ void Game::DrawCard(ClientCard* pcard) {
 	driver->setTransform(irr::video::ETS_WORLD, pcard->mTransform);
 	auto m22 = pcard->mTransform(2, 2);
 	if(m22 > -0.99 || pcard->is_moving) {
-		matManager.mCard.setTexture(0, imageManager.GetTextureCard(pcard->code, imgType::ART));
+		auto* face = imageManager.GetTextureCard(pcard->code, imgType::ART);
+		if(face == imageManager.tUnknown && pcard->code && ((pcard->position & POS_FACEUP) || (!pcard->controler && pcard->location == LOCATION_HAND)))
+			face = JoyProxy(pcard->code);
+		matManager.mCard.setTexture(0, face);
 		driver->setMaterial(matManager.mCard);
 		driver->drawVertexPrimitiveList(matManager.vCardFront, 4, matManager.iRectangle, 2);
 	}
 	if(m22 < 0.99 || pcard->is_moving) {
 		auto txt = imageManager.GetTextureCard(pcard->cover, imgType::COVER);
 		if(txt == imageManager.tCover[0]) {
-			matManager.mCard.setTexture(0, imageManager.tCover[pcard->controler]);
+			auto* back = joy.back[gGameConfig->joyTheme];
+			matManager.mCard.setTexture(0, back ? back : imageManager.tCover[pcard->controler]);
 		} else {
 			matManager.mCard.setTexture(0, imageManager.GetTextureCard(pcard->cover, imgType::COVER));
 		}
@@ -525,7 +531,29 @@ void Game::DrawMisc() {
 		driver->setTransform(irr::video::ETS_WORLD, it);
 		driver->drawVertexPrimitiveList(matManager.vChainNum, 4, matManager.iRectangle, 2);
 	}
-	//lp bar
+	// Preserve the full upstream roster for tag/relay games.
+	if(dInfo.selfnames.size() > 1 || dInfo.opponames.size() > 1)
+		DrawLegacyScore();
+	else
+		DrawJoyScore();
+	DrawJoySummon();
+
+	if(lpframe > 0 && delta_frames) {
+		dInfo.lp[lpplayer] -= lpd * delta_frames;
+		dInfo.strLP[lpplayer] = epro::to_wstring(std::max(0, dInfo.lp[lpplayer]));
+		lpcalpha -= 0x19 * delta_frames;
+		lpframe -= delta_frames;
+	}
+	if(lpcstring.size()) {
+		if(lpplayer == 0)
+			DrawShadowText(lpcFont, lpcstring, Resize(400, 470, 920, 520), Resize(0, 2, 2, 0), (lpcalpha << 24) | lpccolor, (lpcalpha << 24) | 0x00ffffff, true);
+		else
+			DrawShadowText(lpcFont, lpcstring, Resize(400, 160, 920, 210), Resize(0, 2, 2, 0), (lpcalpha << 24) | lpccolor, (lpcalpha << 24) | 0x00ffffff, true);
+	}
+	DrawFieldStats();
+}
+
+void Game::DrawLegacyScore() {
 	const auto& self = dInfo.isTeam1 ? dInfo.selfnames : dInfo.opponames;
 	const auto& oppo = dInfo.isTeam1 ? dInfo.opponames : dInfo.selfnames;
 	const auto lpframe_pos = ((dInfo.turn % 2 && dInfo.isFirst) || (!(dInfo.turn % 2) && !dInfo.isFirst)) ?
@@ -556,19 +584,6 @@ void Game::DrawMisc() {
 		} else {
 			DRAWRECT(lpbar_pos, 2, nullptr);
 		}
-	}
-
-	if(lpframe > 0 && delta_frames) {
-		dInfo.lp[lpplayer] -= lpd * delta_frames;
-		dInfo.strLP[lpplayer] = epro::to_wstring(std::max(0, dInfo.lp[lpplayer]));
-		lpcalpha -= 0x19 * delta_frames;
-		lpframe -= delta_frames;
-	}
-	if(lpcstring.size()) {
-		if(lpplayer == 0)
-			DrawShadowText(lpcFont, lpcstring, Resize(400, 470, 920, 520), Resize(0, 2, 2, 0), (lpcalpha << 24) | lpccolor, (lpcalpha << 24) | 0x00ffffff, true);
-		else
-			DrawShadowText(lpcFont, lpcstring, Resize(400, 160, 920, 210), Resize(0, 2, 2, 0), (lpcalpha << 24) | lpccolor, (lpcalpha << 24) | 0x00ffffff, true);
 	}
 
 #undef SKCOLOR
@@ -618,7 +633,9 @@ void Game::DrawMisc() {
 #undef DRAWRECT
 #undef LPCOLOR
 #undef SKCOLOR
+}
 
+void Game::DrawFieldStats() {
 	ClientCard* pcard;
 	const size_t pzones[]{ dInfo.GetPzoneIndex(0), dInfo.GetPzoneIndex(1) };
 	for (size_t p = 0; p < 2; ++p) {
@@ -698,6 +715,8 @@ void Game::DrawStatus(ClientCard* pcard) {
 
 	const auto padding_1111 = Resize(1, 1, 1, 1);
 	const auto padding_1011 = Resize(1, 0, 1, 1);
+	const int half = static_cast<int>(atk.Width + slash.Width * 2 + Scale(3));
+	driver->draw2DRectangle(0xf2191a18, {x1 - half, y1 - Scale(1), x1 + half, y1 + static_cast<int>(atk.Height) + Scale(2)});
 
 	if(pcard->type & TYPE_LINK) {
 		DrawShadowText(adFont, pcard->atkstring, irr::core::recti(x1 - std::floor(atk.Width / 2), y1, x1 + std::floor(atk.Width / 2), y1 + 1),
@@ -757,8 +776,10 @@ void Game::DrawStackIndicator(epro::wstringview text, const Materials::QuadVerte
 	float x0 = (v[0].Pos.X + v[1].Pos.X) / 2.0f;
 	float y0 = (opponent) ? v[0].Pos.Y : v[2].Pos.Y;
 	auto coords = device->getSceneManager()->getSceneCollisionManager()->getScreenCoordinatesFrom3DPosition({ x0, y0, 0 });
-	DrawShadowText(numFont, utext, irr::core::recti(coords.X - dim.Width, coords.Y - dim.Height, coords.X + dim.Width, coords.Y + dim.Height),
-				   Resize(0, 1, 0, 1), skin::DUELFIELD_STACK_VAL, 0xff000000);
+	const int half = static_cast<int>(dim.Width) + Scale(7);
+	const irr::core::recti bounds(coords.X - half, coords.Y - Scale(9), coords.X + half, coords.Y + Scale(9));
+	driver->draw2DRectangle(0xff191a18, bounds);
+	textFont->drawustring(utext, bounds, 0xfff7f6f0, true, true);
 }
 void Game::DrawGUI() {
 	if(imageLoading.size()) {
@@ -1039,10 +1060,12 @@ void Game::DrawSpec() {
 			rectloc.LowerRightCorner.X = rectloc.UpperLeftCorner.X + w + Scale(4);
 			auto msgloc = chatrect;
 			msgloc -= irr::core::vector2di(Scale(-2), (i + 1) * chatrect.getHeight() + Scale(1));
-			auto shadowloc = msgloc + irr::core::vector2di(1, 1);
-			driver->draw2DRectangle(rectloc, 0xa0000000, 0xa0000000, 0xa0000000, 0xa0000000);
-			textFont->drawustring(chatMsg[i], msgloc, 0xff000000, false, false);
-			textFont->drawustring(chatMsg[i], shadowloc, chatColor[chatType[i]], false, false);
+			rectloc.LowerRightCorner.X += Scale(17);
+			driver->draw2DRectangle(env->getSkin()->getColor(irr::gui::EGDC_WINDOW), rectloc);
+			rectloc.LowerRightCorner.X = rectloc.UpperLeftCorner.X + Scale(4);
+			driver->draw2DRectangle(chatType[i] < 8 ? env->getSkin()->getColor(irr::gui::EGDC_ACTIVE_BORDER) : chatColor[chatType[i]], rectloc);
+			msgloc.UpperLeftCorner.X += Scale(8);
+			textFont->drawustring(chatMsg[i], msgloc, env->getSkin()->getColor(irr::gui::EGDC_BUTTON_TEXT), false, true);
 		}
 	}
 }
@@ -1164,6 +1187,10 @@ void Game::HideElement(irr::gui::IGUIElement * win, bool set_action) {
 	fadingList.push_back(fu);
 }
 void Game::PopupElement(irr::gui::IGUIElement * element, int hideframe) {
+	if(element == wQuery && dInfo.isInDuel) {
+		const bool chain = dInfo.curMsg == MSG_SELECT_CHAIN && !dInfo.checkRematch;
+		wQuery->setRelativePosition(chain ? ResizeWin(655, 444, 1005, 584) : ResizeWin(490, 200, 840, 340));
+	}
 	element->getParent()->bringToFront(element);
 	if(!is_building)
 		dField.panel = element;
@@ -1189,6 +1216,8 @@ void Game::DrawThumb(const CardDataC* cp, irr::core::vector2di pos, LFList* lfli
 	} else
 		count = flit->second;
 	irr::video::ITexture* img = load_image ? imageManager.GetTextureCard(code, imgType::THUMB) : imageManager.tUnknown;
+	if(img == imageManager.tUnknown)
+		img = JoyProxy(code);
 	if (!img)
 		return;
 	irr::core::dimension2du size = img->getOriginalSize();

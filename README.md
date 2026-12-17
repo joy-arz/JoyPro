@@ -1,4 +1,17 @@
-# [Project Ignis](https://github.com/ProjectIgnis): EDOPro
+# JoyPro
+
+Unofficial native presentation fork of Project Ignis: EDOPro. Tournament Desk
+and Arcane Arena are available from Settings / Profile. The original C++17
+client, Irrlicht, duel core, rule scripts and replay formats remain the foundation.
+
+[Downloads](https://github.com/joy-arz/JoyPro/releases) · [Running, importing decks and building](JOYPRO.md)
+
+Extract the **whole** platform ZIP into a writable folder. First launch needs
+internet for Project Ignis data. Wait for the repositories to finish. No card
+art is included. To use your existing decks and pictures, open Settings /
+Profile → EDOPro files. Report fork-specific issues here, not to Project Ignis.
+
+## Upstream: [Project Ignis](https://github.com/ProjectIgnis) EDOPro
 
 The bleeding-edge automatic duel simulator, a fork of the [YGOPro client](https://github.com/Fluorohydride/ygopro).
 

@@ -45,6 +45,12 @@ static EdoproHandler* handler;
 
 namespace porting {
 
+bool reduceMotion() {
+	if(@available(macOS 10.12, *))
+		return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion];
+	return false;
+}
+
 void setupMenuBar(void (*fullscreenCallback)(void)) {
 	fullscreenToggledCallback = fullscreenCallback;
 	@autoreleasepool {

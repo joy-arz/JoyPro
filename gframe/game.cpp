@@ -38,6 +38,9 @@
 #include "CGUIWindowedTabControl/CGUIWindowedTabControl.h"
 #include "file_stream.h"
 #include "porting.h"
+#if EDOPRO_WINDOWS
+#include <windows.h>
+#endif
 #include "fmt.h"
 
 #if EDOPRO_ANDROID || EDOPRO_IOS
@@ -145,6 +148,26 @@ void Game::Initialize() {
 	driver = device->getVideoDriver();
 	imageManager.SetDevice(device.get());
 	imageManager.Initial();
+	joy.mat[0] = driver->getTexture(EPRO_TEXT("textures/joypro/mat-A.jpg"));
+	joy.mat[1] = driver->getTexture(EPRO_TEXT("textures/joypro/mat-B.jpg"));
+	joy.marks = driver->getTexture(EPRO_TEXT("textures/joypro/marks.png"));
+	joy.zones = driver->getTexture(EPRO_TEXT("textures/joypro/zones.png"));
+	for(int i = 0; i < 2; ++i) {
+		const auto letter = i ? EPRO_TEXT("B") : EPRO_TEXT("A");
+		joy.home[i] = driver->getTexture(epro::format(EPRO_TEXT("textures/joypro/home-{}.png"), letter).data());
+		joy.back[i] = driver->getTexture(epro::format(EPRO_TEXT("textures/joypro/back-{}.png"), letter).data());
+		joy.logo[i] = driver->getTexture(epro::format(EPRO_TEXT("textures/joypro/logo-{}.png"), letter).data());
+	}
+	size_t index = 0;
+	for(auto name : {"dragon", "bird", "frost", "blade", "seal", "spire", "sun", "dusk", "wyvern"})
+		joy.proxy[index++] = driver->getTexture(Utils::ToPathString(epro::format("textures/joypro/proxy-{}.png", name)).data());
+#if EDOPRO_MACOS
+	joy.reduceMotion = porting::reduceMotion();
+#elif EDOPRO_WINDOWS && defined(SPI_GETCLIENTAREAANIMATION)
+	BOOL enabled = TRUE;
+	if(SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0))
+		joy.reduceMotion = !enabled;
+#endif
 	RefreshAiDecks();
 	if(!discord.Initialize())
 		gGameConfig->discordIntegration = false;
@@ -196,8 +219,8 @@ void Game::Initialize() {
 	wAbout->setDraggable(false);
 	wAbout->setDrawTitlebar(false);
 	wAbout->setDrawBackground(false);
-	stAbout = irr::gui::CGUICustomText::addCustomText(L"Project Ignis: EDOPro\n"
-											L"The bleeding-edge automatic duel simulator\n"
+	stAbout = irr::gui::CGUICustomText::addCustomText(L"JoyPro · Unofficial EDOPro fork\n"
+											L"Source: https://github.com/joy-arz/JoyPro\n"
 											L"\n"
 											L"Copyright (C) 2020-2026 Edoardo Lolletti (edo9300) and others\n"
 											L"Card scripts and supporting resources by Project Ignis.\n"
@@ -242,33 +265,36 @@ void Game::Initialize() {
 		Scale(10, 100, 290, 125), false, true, wVersion);
 	((irr::gui::CGUICustomContextMenu*)mVersion)->addItem(wVersion, -1);
 	//main menu
-	int mainMenuWidth = std::max(280, static_cast<int>(titleWidth / dpi_scale + 15));
-	mainMenuLeftX = 510 - mainMenuWidth / 2;
-	mainMenuRightX = 510 + mainMenuWidth / 2;
-	wMainMenu = env->addWindow(Scale(mainMenuLeftX, 200, mainMenuRightX, 450), false, EDOPRO_VERSION_STRING);
+	constexpr int mainMenuWidth = 316;
+	mainMenuLeftX = 70;
+	mainMenuRightX = mainMenuLeftX + mainMenuWidth;
+	wMainMenu = env->addWindow(Scale(mainMenuLeftX, 110, mainMenuRightX, 530), false, L"JoyPro");
 	wMainMenu->getCloseButton()->setVisible(false);
-	//wMainMenu->setVisible(!is_from_discord);
-#define OFFSET(x1, y1, x2, y2) Scale(10, 30 + offset, mainMenuWidth - 10, 60 + offset)
-	int offset = 0;
-	btnOnlineMode = env->addButton(OFFSET(10, 30, 270, 60), wMainMenu, BUTTON_ONLINE_MULTIPLAYER, gDataManager->GetSysString(2042).data());
+	wMainMenu->setDrawTitlebar(false);
+	wMainMenu->setDraggable(false);
+	joy.brand = env->addImage(Scale(24, 21, 244, 78), wMainMenu);
+	joy.brand->setScaleImage(true);
+	joy.brand->setUseAlphaChannel(true);
+	env->addStaticText(L"PROJECT IGNIS    /    EDOPro", Scale(27, 80, 298, 104), false, false, wMainMenu);
+	auto action = [&](int row, int id, int label) {
+		auto* button = env->addButton(Scale(24, 116 + 47 * row, mainMenuWidth - 24, 157 + 47 * row),
+										 wMainMenu, id, gDataManager->GetSysString(label).data());
+		button->setOverrideFont(numFont);
+		return button;
+	};
+	btnOnlineMode = action(0, BUTTON_ONLINE_MULTIPLAYER, 2042);
 	defaultStrings.emplace_back(btnOnlineMode, 2042);
-	offset += 35;
-	btnLanMode = env->addButton(OFFSET(10, 30, 270, 60), wMainMenu, BUTTON_LAN_MODE, gDataManager->GetSysString(1200).data());
+	btnLanMode = action(1, BUTTON_LAN_MODE, 1200);
 	defaultStrings.emplace_back(btnLanMode, 1200);
-	offset += 35;
-	btnSingleMode = env->addButton(OFFSET(10, 65, 270, 95), wMainMenu, BUTTON_SINGLE_MODE, gDataManager->GetSysString(1201).data());
+	btnSingleMode = action(2, BUTTON_SINGLE_MODE, 1201);
 	defaultStrings.emplace_back(btnSingleMode, 1201);
-	offset += 35;
-	btnReplayMode = env->addButton(OFFSET(10, 100, 270, 130), wMainMenu, BUTTON_REPLAY_MODE, gDataManager->GetSysString(1202).data());
+	btnReplayMode = action(4, BUTTON_REPLAY_MODE, 1202);
 	defaultStrings.emplace_back(btnReplayMode, 1202);
-	offset += 35;
-	btnDeckEdit = env->addButton(OFFSET(10, 135, 270, 165), wMainMenu, BUTTON_DECK_EDIT, gDataManager->GetSysString(1204).data());
+	btnDeckEdit = action(3, BUTTON_DECK_EDIT, 1204);
 	defaultStrings.emplace_back(btnDeckEdit, 1204);
-	offset += 35;
-	btnModeExit = env->addButton(OFFSET(10, 170, 270, 200), wMainMenu, BUTTON_MODE_EXIT, gDataManager->GetSysString(1210).data());
+	env->addButton(Scale(24, 361, 185, 396), wMainMenu, BUTTON_SHOW_SETTINGS, L"Settings  /  Profile");
+	btnModeExit = env->addButton(Scale(193, 361, 292, 396), wMainMenu, BUTTON_MODE_EXIT, gDataManager->GetSysString(1210).data());
 	defaultStrings.emplace_back(btnModeExit, 1210);
-	offset += 35;
-#undef OFFSET
 	//lan mode
 	wLanWindow = env->addWindow(Scale(220, 100, 800, 520), false, gDataManager->GetSysString(1200).data());
 	defaultStrings.emplace_back(wLanWindow, 1200);
@@ -599,7 +625,7 @@ void Game::Initialize() {
 	wHandTest->getCloseButton()->setVisible(false);
 	wHandTest->setVisible(false);
 	defaultStrings.emplace_back(wHandTest, 1297);
-	offset = 0;
+	int offset = 0;
 	auto nextHandTestRow = [&offset,this](int leftRail, int rightRail, bool increment = true) {
 		if(increment) offset += 35;
 		return Scale(leftRail, offset, rightRail, offset + 25);
@@ -629,6 +655,9 @@ void Game::Initialize() {
 	defaultStrings.emplace_back(btnYdkeManage, 2083);
 	btnYdkeManage->setVisible(false);
 	btnYdkeManage->setEnabled(true);
+	joy.deckFolder = AlignElementWithParent(env->addButton(Scale(205, 235, 295, 270), nullptr, -1, L"Open folder"));
+	joy.deckFolder->setToolTipText(L"Open JoyPro’s deck folder. Add .ydk files here, then reopen Decks.");
+	joy.deckFolder->setVisible(false);
 
 	wYdkeManage = env->addWindow(Scale(mainMenuLeftX, 200, mainMenuRightX, 450), false, gDataManager->GetSysString(2084).data());
 	defaultStrings.emplace_back(wYdkeManage, 2084);
@@ -847,7 +876,8 @@ void Game::Initialize() {
 	wChat->setDraggable(false);
 	wChat->setDrawTitlebar(false);
 	wChat->setVisible(false);
-	ebChatInput = env->addEditBox(L"", Scale(3, 2, 710, 22), true, wChat, EDITBOX_CHAT);
+	env->addStaticText(L"CHAT", Scale(8, 3, 51, 24), false, false, wChat);
+	ebChatInput = env->addEditBox(L"", Scale(53, 2, 710, 22), true, wChat, EDITBOX_CHAT);
 	ebChatInput->setAlignment(irr::gui::EGUIA_UPPERLEFT, irr::gui::EGUIA_LOWERRIGHT, irr::gui::EGUIA_UPPERLEFT, irr::gui::EGUIA_LOWERRIGHT);
 	//swap
 	btnSpectatorSwap = AlignElementWithParent(env->addButton(Scale(205, 100, 295, 135), 0, BUTTON_REPLAY_SWAP, gDataManager->GetSysString(1346).data()));
@@ -1430,7 +1460,8 @@ void Game::PopulateTabSettingsWindow() {
 		irr::gui::IGUITab* tabInfo = wInfos->addTab(gDataManager->GetSysString(1270).data());
 		defaultStrings.emplace_back(tabInfo, 1270);
 		{
-			auto name = irr::gui::CGUICustomText::addCustomText(L"", true, env, tabInfo, -1, Scale(10, 10, 287, 32));
+			auto name = irr::gui::CGUICustomText::addCustomText(L"", false, env, tabInfo, -1, Scale(10, 10, 287, 38));
+			name->setOverrideFont(numFont);
 			name->setTextAlignment(irr::gui::EGUIA_CENTER, irr::gui::EGUIA_CENTER);
 			name->setTextAutoScrolling(irr::gui::CGUICustomText::LEFT_TO_RIGHT_BOUNCING, 0, 1.0f, 0, 120, 300);
 			stName = name;
@@ -1455,6 +1486,8 @@ void Game::PopulateTabSettingsWindow() {
 			stText = text;
 		}
 		stText->setWordWrap(true);
+		joy.historyTitle = env->addStaticText(L"DUEL LOG", Scale(15, 243, 286, 263), false, false, tabInfo);
+		joy.history = env->addStaticText(L"", Scale(15, 266, 286, 331), false, true, tabInfo);
 	}
 	//log
 	{
@@ -1582,6 +1615,64 @@ void Game::PopulateSettingsWindow() {
 	gSettings.window = gSettings.tabcontrolwindow->getWindow();
 	defaultStrings.emplace_back(gSettings.window, 1273);
 	gSettings.window->setVisible(false);
+
+	{
+		gSettings.joy.construct(env, gSettings.tabcontrolwindow, L"JoyPro");
+		auto* panel = gSettings.joy.panel->getSubpanel();
+		auto choice = [&](int y, const wchar_t* name, std::initializer_list<const wchar_t*> items, uint8_t& value) {
+			env->addStaticText(name, Scale(24, y + 4, 190, y + 28), false, false, panel);
+			auto* box = AddComboBox(env, Scale(196, y, 596, y + 28), panel, -1);
+			for(auto* label : items)
+				box->addItem(label);
+			if(value >= items.size())
+				value = 0;
+			box->setSelected(value);
+			return box;
+		};
+		gSettings.joyTheme = choice(24, L"Duel board", { L"A   /   Tournament Desk", L"B   /   Arcane Arena" }, gGameConfig->joyTheme);
+		gSettings.joyMotion = choice(66, L"Summon effects", { L"System", L"Full", L"Reduced", L"Off" }, gGameConfig->joyMotion);
+		env->addStaticText(L"Nickname", Scale(24, 136, 190, 160), false, false, panel);
+		gSettings.joyName = env->addEditBox(gGameConfig->nickname.data(), Scale(196, 132, 596, 160), true, panel);
+		gSettings.joyEmblem = choice(174, L"Local emblem", { L"Wolf", L"Hawk", L"Fox", L"Iris", L"Crane", L"Crest" }, gGameConfig->joyEmblem);
+		gSettings.joyInk = choice(216, L"Emblem color", { L"Player side", L"Board accent" }, gGameConfig->joyInk);
+		auto* title = env->addStaticText(L"LOCAL PROFILE", Scale(24, 105, 620, 131), false, false, panel);
+		title->setOverrideFont(numFont);
+		for(int i = 0; i < 6; ++i) {
+			auto* badge = env->addButton(Scale(196 + 68 * i, 258, 256 + 68 * i, 318), panel, -1);
+			badge->setImage(joy.marks, {128 * i, 0, 128 * (i + 1), 128});
+			badge->setScaleImage(true);
+			badge->setUseAlphaChannel(true);
+			badge->setToolTipText(gSettings.joyEmblem->getItem(i));
+			gSettings.badges[i] = badge;
+		}
+		env->addStaticText(L"Emblems stay on this device. Nickname changes apply to future duels.",
+			Scale(24, 344, 608, 386), false, true, panel);
+	}
+	{
+		gSettings.library.construct(env, gSettings.tabcontrolwindow, L"EDOPro files");
+		auto* panel = gSettings.library.panel->getSubpanel();
+		auto title = [&](int y, const wchar_t* text) {
+			auto* heading = env->addStaticText(text, Scale(24, y, 620, y + 28), false, false, panel);
+			heading->setOverrideFont(numFont);
+		};
+		title(12, L"EDOPro folder");
+		env->addStaticText(L"Paste the full path to the folder containing deck and pics, not the app itself.",
+			Scale(24, 47, 626, 75), false, true, panel);
+		gSettings.libraryRoot = env->addEditBox(Utils::ToUnicodeIfNeeded(gGameConfig->joyLibrary).c_str(),
+			Scale(24, 76, 623, 107), true, panel);
+		env->addStaticText(L"Pictures are read in place. Import copies .ydk files to JoyPro and skips existing names.",
+			Scale(24, 116, 625, 156), false, true, panel);
+		title(168, L"Optional card image URL");
+		env->addStaticText(L"Use an authorized HTTPS image source with {} for the card ID. Leave blank for local files.",
+			Scale(24, 200, 625, 238), false, true, panel);
+		gSettings.pictureURL = env->addEditBox(Utils::ToUnicodeIfNeeded(gGameConfig->joyPictureURL).c_str(),
+			Scale(24, 240, 623, 271), true, panel);
+		gSettings.linkLibrary = env->addButton(Scale(24, 293, 213, 331), panel, -1, L"Save picture sources");
+		gSettings.copyDecks = env->addButton(Scale(224, 293, 416, 331), panel, -1, L"Import missing decks");
+		joy.settingsFolder = env->addButton(Scale(427, 293, 623, 331), panel, -1, L"Open deck folder");
+		gSettings.libraryStatus = env->addStaticText(L"Restart JoyPro after changing picture sources.",
+			Scale(24, 344, 626, 403), false, true, panel);
+	}
 
 	irr::s32 cur_y = 5;
 	irr::s32 cur_x = 15;
@@ -2009,6 +2100,7 @@ bool Game::MainLoop() {
 				ApplySkin(EPRO_TEXT(""), true);
 			}
 		}
+		UpdateJoyTheme();
 		ParseGithubRepositories(gRepoManager->GetReadyRepos());
 		if(ServerLobby::HasRefreshedRooms())
 			ServerLobby::FillOnlineRooms();
@@ -2086,6 +2178,8 @@ bool Game::MainLoop() {
 			auto bg_texture = imageManager.tBackGround;
 			if(current_topdown && imageManager.tBackGround_duel_topdown)
 				bg_texture = imageManager.tBackGround_duel_topdown;
+			if(joy.mat[gGameConfig->joyTheme])
+				bg_texture = joy.mat[gGameConfig->joyTheme];
 			DrawBackImage(bg_texture, resized);
 			DrawBackGround();
 			DrawCards();
@@ -2099,7 +2193,7 @@ bool Game::MainLoop() {
 			else
 				discord.UpdatePresence(DiscordWrapper::DECK);
 			gSoundManager->PlayBGM(SoundManager::BGM::DECK, gGameConfig->loopMusic);
-			DrawBackImage(imageManager.tBackGround_deck ? imageManager.tBackGround_deck : imageManager.tBackGround, resized);
+			DrawBackImage(joy.mat[gGameConfig->joyTheme] ? joy.mat[gGameConfig->joyTheme] : imageManager.tBackGround, resized);
 			DrawDeckBd();
 		} else {
 			if(dInfo.isInLobby)
@@ -2107,7 +2201,7 @@ bool Game::MainLoop() {
 			else
 				discord.UpdatePresence(DiscordWrapper::MENU);
 			gSoundManager->PlayBGM(SoundManager::BGM::MENU, gGameConfig->loopMusic);
-			DrawBackImage(imageManager.tBackGround_menu ? imageManager.tBackGround_menu : imageManager.tBackGround, resized);
+			DrawJoyHome(resized);
 		}
 		if(current_topdown != gGameConfig->topdown_view || current_keep_aspect_ratio != gGameConfig->keep_aspect_ratio) {
 			if(std::exchange(gGameConfig->topdown_view, current_topdown) != gGameConfig->topdown_view)
@@ -2135,7 +2229,7 @@ bool Game::MainLoop() {
 		} else { // bottom right of window with a little padding
 			fpsCounter->setRelativePosition(Resize(1024 - fpsCounterWidth, 620, 1024, 640));
 		}
-		wBtnSettings->setVisible(!(is_building || is_siding || dInfo.isInDuel || open_file));
+		wBtnSettings->setVisible(!(wMainMenu->isVisible() || is_building || is_siding || dInfo.isInDuel || open_file));
 		DrawGUI();
 		DrawSpec();
 		if(cardimagetextureloading) {
@@ -2232,7 +2326,7 @@ bool Game::MainLoop() {
 			}
 #endif
 		}
-#if EDOPRO_MACOS && (IRRLICHT_VERSION_MAJOR==1 && IRRLICHT_VERSION_MINOR==9)
+#if EDOPRO_MACOS && !defined(__aarch64__) && (IRRLICHT_VERSION_MAJOR==1 && IRRLICHT_VERSION_MINOR==9)
 		if(!wMessage->isVisible() && gGameConfig->useIntegratedGpu == 2) {
 			std::lock_guard<epro::mutex> lock(gMutex);
 			gGameConfig->useIntegratedGpu = 1;
@@ -2352,11 +2446,10 @@ bool Game::ApplySkin(const epro::path_string& skinname, bool reload, bool firstr
 		return false;
 	if(!reload)
 		prev_skin = skinname;
-	if(prev_skin == NoSkinLabel()) {
-		auto skin = env->createSkin(irr::gui::EGST_WINDOWS_METALLIC);
-		env->setSkin(skin);
-		skin->drop();
+	joy.builtIn = prev_skin == NoSkinLabel() || prev_skin == EPRO_TEXT("none");
+	if(joy.builtIn) {
 		skin::ResetDefaults();
+		ApplyJoySkin();
 		imageManager.ResetTextures();
 	} else {
 		if(skinSystem->applySkin(prev_skin.data())) {
@@ -2395,13 +2488,6 @@ bool Game::ApplySkin(const epro::path_string& skinname, bool reload, bool firstr
 	if(wInfos) {
 		wInfos->setTabHeight(skin->getSize(irr::gui::EGDS_BUTTON_HEIGHT) + Scale(2));
 		wInfos->setTabVerticalAlignment(irr::gui::EGUIA_UPPERLEFT);
-	}
-	if(prev_skin == NoSkinLabel()){
-		for (int i = 0; i < irr::gui::EGDC_COUNT; ++i) {
-			irr::video::SColor col = skin->getColor((irr::gui::EGUI_DEFAULT_COLOR)i);
-			col.setAlpha(224);
-			skin->setColor((irr::gui::EGUI_DEFAULT_COLOR)i, col);
-		}
 	}
 	if(!firstrun)
 		reapply_colors();
@@ -2824,7 +2910,7 @@ void Game::ShowCardInfo(uint32_t code, bool resize, imgType type) {
 	cardimagetextureloading = false;
 	if(shouldrefresh == 2)
 		cardimagetextureloading = true;
-	imgCard->setImage(img);
+	imgCard->setImage(img == imageManager.tUnknown && cd ? JoyProxy(code) : img);
 	showingcard = code;
 	if(only_texture)
 		return;
@@ -2885,21 +2971,30 @@ void Game::ShowCardInfo(uint32_t code, bool resize, imgType type) {
 void Game::RefreshCardInfoTextPositions() {
 	const int xLeft = Scale(15);
 	const int xRight = Scale(287 * window_scale.X);
-	int offset = Scale(37);
+	int offset = Scale(44);
 	auto offsetIfVisibleWithContent = [&](irr::gui::IGUIStaticText* st) {
 		if (st->isVisible() && wcscmp(st->getText(), L"")) {
 			st->setRelativePosition(irr::core::recti(xLeft, offset, xRight, offset + st->getTextHeight()));
-			offset += st->getTextHeight();
+			offset += st->getTextHeight() + Scale(3);
 		}
 	};
 	offsetIfVisibleWithContent(stInfo);
 	offsetIfVisibleWithContent(stDataInfo);
 	offsetIfVisibleWithContent(stSetName);
 	offsetIfVisibleWithContent(stPasscodeScope);
-	stText->setRelativePosition(irr::core::recti(xLeft, offset, xRight, stText->getParent()->getAbsolutePosition().getHeight() - Scale(1)));
+	const int bottom = stText->getParent()->getAbsolutePosition().getHeight() - Scale(6);
+	const bool history = dInfo.isInDuel && bottom - offset > Scale(166);
+	joy.history->setVisible(history);
+	joy.historyTitle->setVisible(history);
+	joy.historyTitle->setRelativePosition({xLeft, bottom - Scale(82), xRight, bottom - Scale(62)});
+	joy.history->setRelativePosition({xLeft, bottom - Scale(60), xRight, bottom});
+	stText->setRelativePosition({xLeft, offset + Scale(4), xRight, bottom - (history ? Scale(88) : 0)});
 }
 void Game::ClearCardInfo(int player) {
-	imgCard->setImage(imageManager.tCover[player]);
+	auto* back = joy.back[gGameConfig->joyTheme];
+	imgCard->setImage(back ? back : imageManager.tCover[player]);
+	joy.history->setVisible(!is_building);
+	joy.historyTitle->setVisible(!is_building);
 	stName->setText(L"");
 	stInfo->setText(L"");
 	stDataInfo->setText(L"");
@@ -2976,6 +3071,7 @@ void Game::AddChatMsg(epro::wstringview name, epro::wstringview msg, int type) {
 void Game::AddLog(epro::wstringview msg, int param) {
 	logParam.push_back(param);
 	lstLog->addItem(msg.data());
+	RefreshJoyHistory();
 	if(!env->hasFocus(lstLog)) {
 		lstLog->setSelected(-1);
 	}
@@ -2993,7 +3089,7 @@ void Game::AddDebugMsg(epro::stringview msg) {
 }
 void Game::ClearTextures() {
 	matManager.mCard.setTexture(0, 0);
-	imgCard->setImage(imageManager.tCover[0]);
+	imgCard->setImage(joy.back[gGameConfig->joyTheme] ? joy.back[gGameConfig->joyTheme] : imageManager.tCover[0]);
 	btnPSAU->setImage();
 	btnPSDU->setImage();
 	for(int i=0; i<=4; ++i) {
@@ -3042,6 +3138,7 @@ void Game::CloseDuelWindow() {
 	btnShuffle->setVisible(false);
 	wChat->setVisible(false);
 	lstLog->clear();
+	RefreshJoyHistory();
 	logParam.clear();
 	lstHostList->clear();
 	DuelClient::hosts.clear();
@@ -3332,6 +3429,10 @@ bool Game::HasFocus(irr::gui::EGUI_ELEMENT_TYPE type) const {
 	return focus && focus->hasType(type);
 }
 void Game::RefreshUICoreVersion() {
+	// With -r, local repository strings can refresh before LoadCore().
+	// Initialize() refreshes this label again as soon as the core is ready.
+	if(!ocgcore)
+		return;
 	auto label = corename.length()
 		? epro::format(gDataManager->GetSysString(2013), ocgcore->ver_major, ocgcore->ver_minor, corename)
 		: epro::format(gDataManager->GetSysString(2010), ocgcore->ver_major, ocgcore->ver_minor);
@@ -3644,7 +3745,7 @@ void Game::OnResize() {
 		stAbout->setRelativePosition(irr::core::recti(10, 10, minwidth, minheight));
 	}
 	wRoomListPlaceholder->setRelativePosition(irr::core::recti(0, 0, window_size.Width, window_size.Height));
-	wMainMenu->setRelativePosition(ResizeWin(mainMenuLeftX, 200, mainMenuRightX, 450));
+	wMainMenu->setRelativePosition(ResizeWin(mainMenuLeftX, 110, mainMenuRightX, 530));
 	wBtnSettings->setRelativePosition(ResizeWin(0, 610, 30, 640));
 	SetCentered(wCommitsLog);
 	SetCentered(updateWindow, false);
@@ -3702,7 +3803,7 @@ void Game::OnResize() {
 		window.second.progress2->setRelativePosition(Scale(5, 20 + 15, (300 - 8) * window_scale.X, 20 + 30));
 		window.second.history_button2->setRelativePosition(irr::core::recti(ResizeX(200), 5, ResizeX(300 - 5), Scale(20 + 10)));
 	}
-	stName->setRelativePosition(Scale(10, 10, 287 * window_scale.X, 32));
+	stName->setRelativePosition(Scale(10, 10, 287 * window_scale.X, 38));
 
 	auto clearSize = Resize(160, 300 - Scale(7), 260, 325 - Scale(7));
 	auto expandSize = Resize(40, 300 - Scale(7), 140, 325 - Scale(7));
@@ -3988,6 +4089,15 @@ void Game::PopulateResourcesDirectories() {
 	field_dirs.push_back(EPRO_TEXT("./expansions/pics/field/"));
 	field_dirs.push_back(EPRO_TEXT("archives"));
 	field_dirs.push_back(EPRO_TEXT("./pics/field/"));
+	// Append before image lookup starts. No writes or Git operations target
+	// the external installation, even when an online source is enabled.
+	if(!gGameConfig->joyLibrary.empty()) {
+		const auto root = Utils::NormalizePath(gGameConfig->joyLibrary);
+		pic_dirs.push_back(root + EPRO_TEXT("pics/"));
+		pic_dirs.push_back(root + EPRO_TEXT("expansions/pics/"));
+		cover_dirs.push_back(root + EPRO_TEXT("pics/cover/"));
+		field_dirs.push_back(root + EPRO_TEXT("pics/field/"));
+	}
 }
 
 void Game::PopulateLocales() {
