@@ -32,6 +32,10 @@
 			next = ms + 650;
 			break;
 		case 13:
+			// A cold disk or an active HTTPS request can outlast the first
+			// capture frame. The overall 24 s deadline still limits this test.
+			if(std::wstring(gSettings.artStatus->getText()).find(L"Checking") == 0)
+				break;
 			snap("library.png");
 			if(!gSettings.downloadArt->isEnabled() || std::wstring(gSettings.artStatus->getText()).find(L"Done") != 0)
 				std::_Exit(9);

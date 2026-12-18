@@ -35,6 +35,9 @@ if [ "$platform" = mac ]; then
   cp gframe/Info.plist "$plist"
   plutil -replace CFBundleIconFile -string joypro.icns "$plist"
   plutil -replace CFBundleIdentifier -string io.github.joy-arz.JoyPro "$plist"
+  version=$(awk -F'"' '/^#define JOYPRO_VERSION / { print substr($2,2) }' gframe/joy_maintenance.cpp)
+  plutil -replace CFBundleVersion -string "${version:?}" "$plist"
+  plutil -replace CFBundleShortVersionString -string "$version" "$plist"
   for field in CFBundleName CFBundleDisplayName CFBundleExecutable; do
     plutil -replace "$field" -string JoyPro "$plist"
   done
