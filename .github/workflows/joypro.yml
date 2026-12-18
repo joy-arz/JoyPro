@@ -14,7 +14,7 @@ concurrency: joypro-release
 jobs:
   build:
     if: github.repository == 'joy-arz/JoyPro' && github.ref == 'refs/heads/master'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 55
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
@@ -28,7 +28,9 @@ jobs:
       - name: Validate release version
         env:
           TAG: ${{ inputs.tag }}
-        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fx "#define JOYPRO_VERSION \"$TAG\"" gframe/joy_maintenance.cpp
       - name: Provision pinned client dependencies
         run: |
           brew install sevenzip mingw-w64
@@ -37,6 +39,8 @@ jobs:
         run: |
           clang++ -std=c++17 -Igframe tools/joypro-library-test.cpp -o build-local/library-test
           build-local/library-test "$(mktemp -d)"
+          clang++ -std=c++17 -Igframe tools/joypro-update-test.cpp -o build-local/update-test
+          build-local/update-test "$(mktemp -d)"
       - name: Build Apple Silicon and exercise puzzle and replay
         run: |
           bash tools/joypro-build.sh mac
@@ -50,6 +54,7 @@ jobs:
       - name: Package clean releases and corresponding source
         run: |
           python3 tools/joypro-release.py
+          build-local/update-test "$(mktemp -d)" build-local/release/JoyPro-macOS-arm64.jpu
           cd build-local/release
           shasum -a 256 -c SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
@@ -125,4 +130,5 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "JoyPro $TAG — Tournament Desk & Arcane Arena" --prerelease \
             --notes "Unofficial native EDOPro fork. Extract the entire ZIP into a writable folder. First launch needs internet for Project Ignis data; wait for Repositories to finish. Use Settings / Profile → EDOPro files for decks and cached pictures. No card art, WindBot or official private image endpoint included. macOS arm64 is ad-hoc signed, not notarized. Windows x86 uses OpenGL. Early build: the normal summon effect is implemented, not the full browser effects study. Corresponding source, including submodules, is in JoyPro-source.tar.gz. AGPL-3.0-or-later." \
-            JoyPro-macOS-arm64.zip JoyPro-Windows-x86.zip JoyPro-source.tar.gz SHA256SUMS.txt
+            JoyPro-macOS-arm64.zip JoyPro-Windows-x86.zip JoyPro-source.tar.gz SHA256SUMS.txt \
+            JoyPro-macOS-arm64.jpu JoyPro-Windows-x86.jpu

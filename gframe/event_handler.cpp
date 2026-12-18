@@ -1814,6 +1814,14 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event, bool& stopPropagation)
 			break;
 		}
 		case irr::gui::EGET_BUTTON_CLICKED: {
+			if(event.GUIEvent.Caller == mainGame->gSettings.downloadArt) {
+				mainGame->maintenance.toggleArt(*mainGame);
+				return true;
+			}
+			if(event.GUIEvent.Caller == mainGame->gSettings.checkJoy) {
+				mainGame->maintenance.startCheck(false);
+				return true;
+			}
 			if(event.GUIEvent.Caller == mainGame->joy.deckFolder || event.GUIEvent.Caller == mainGame->joy.settingsFolder) {
 				mainGame->OpenJoyDeckFolder();
 				return true;

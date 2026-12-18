@@ -12,7 +12,7 @@ folder. Keep the executable in place. The Mac app is ad-hoc signed, not
 notarized. Windows builds are unsigned. The first launch requires internet:
 the existing EDOPro updater fetches BabelCDB, the matching Project Ignis
 Delta feed, LFLists and Puzzles. Wait for Repositories to finish and restart
-if needed. Updates do not install new JoyPro executables. This early release
+if needed. These data updates are separate from JoyPro client updates. This early release
 has a custom normal summon marker, not every effect from the design study.
 
 ## Use your EDOPro decks and pictures
@@ -36,6 +36,40 @@ This opens JoyPro's active deck directory, not the external import path.
    cached under JoyPro's `pics/`. Use no credentials. EDOPro's private
    default picture endpoint is not included. Blank both fields and save
    to disconnect these sources. No profile, deck or picture is published.
+
+### Download art
+
+In **EDOPro files**, use **Download art** to scan all IDs in the loaded
+databases. Linked EDOPro images and local files count as available; they
+aren't duplicated or uploaded. For missing IDs the button uses the HTTPS
+template in this panel, not a private server or an unapproved third-party
+mirror. Use only a provider that permits bulk downloads. With no URL, it
+reports missing images instead of sending any requests. The job runs in
+the background, supports cancellation, skips existing pictures on retry
+and stops on authentication errors, server rate limits or repeated errors.
+It can use several GB. The card database includes unofficial cards, tokens,
+and alternate formats; providers may not have a picture for every ID.
+
+### JoyPro updates
+
+Settings / Profile → JoyPro → **Auto-update JoyPro on exit** is on by default.
+At startup JoyPro queries `https://api.github.com/repos/joy-arz/JoyPro/releases`
+for a newer `vX.Y.Z` release with a matching `.jpu` client package. This includes
+published prereleases, not drafts or ordinary commits. It downloads the package
+in the background and verifies it against the release's GitHub SHA-256 digest.
+This trusts the release publisher and GitHub, not an independent signing key.
+The files are applied on normal exit; reopening the client loads the new version.
+If disconnected or interrupted, the current build remains usable. `-r` skips
+the automatic check and `-C` disables installation. Disable the checkbox to
+stay on the current client; manual checks still work. No GitHub login is needed.
+
+Only the app/executable and `textures/joypro` are replaced. Keep custom artwork
+in `pics/`. The prior version is kept as `.joypro-previous/client` and
+`.joypro-previous/art` for manual restoration. If necessary, close JoyPro,
+move the new client and `textures/joypro` aside, then copy `client` back under
+the original name (`JoyPro.app` or `JoyPro.exe`) and `art` to `textures/joypro`.
+Full ZIPs are for first installs, `.jpu` files for the updater. Release maintainers
+must bump `JOYPRO_VERSION` in `gframe/joy_maintenance.cpp` to the new tag.
 
 ## Run locally
 
@@ -85,8 +119,8 @@ fresh Apple Silicon checkout provisions the inputs below (requires Rosetta,
   ProjectIgnis/LFLists as `lists` and ProjectIgnis/Puzzles as `puzzles`.
   Initial snapshots `fcb4d94`, `b5f54ce`, `1177a18` respectively. The
   distribution's configured data updater is preserved. Its update folders
-  are disposable and must not contain personal edits. This is not an
-  automatic updater for the JoyPro executable or Git fork.
+  are disposable and must not contain personal edits. Client updates never
+  modify the Git fork or those data checkouts.
 
 From the clone root run `bash tools/joypro-build.sh mac` or substitute
 `windows`, then `bash tools/joypro-stage.sh mac` or `windows` on a fresh

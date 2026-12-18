@@ -13,7 +13,14 @@ os.chdir(root / ("build-local/win-src/build" if windows else "build"))
 work = Path(tempfile.mkdtemp(prefix="smoke-", dir=root / "build-local"))
 print("Test runtime:", work, flush=True)
 if not windows:
-    subprocess.run(["cp", "-cR", "../bin/JoyPro-mac/.", str(work)], check=True)
+    # Never clone an app bundle or copy personal decks and pictures into tests.
+    for name in ("config", "fonts", "textures", "script", "deck", "expansions"):
+        shutil.copytree(root / "build-local/dist" / name, work / name, ignore=shutil.ignore_patterns(".git*"))
+    for source, target in [("delta", "repositories/delta-bagooska"), ("lists", "repositories/lflists"),
+                           ("puzzles", "puzzles/Canon collection")]:
+        shutil.copytree(root / "build-local" / source, work / target, ignore=shutil.ignore_patterns(".git*"))
+    (work / "skin").mkdir()
+    (work / "sound").mkdir()
     shutil.copy(root / "tools/joypro-smoke.lua", work / "puzzles")
     shutil.copytree(root / "textures/joypro", work / "textures/joypro", dirs_exist_ok=True)
     shutil.copy(root / "build-local/dist/config/system.conf", work / "config/system.conf")

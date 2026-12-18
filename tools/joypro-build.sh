@@ -22,6 +22,9 @@ case ${1:-} in
     cd win-src
     ../premake5 gmake2 --os=windows --architecture=x86 --no-core=true \
       --vcpkg-root=../win --no-direct3d --no-irrlicht-vendored-deps --no-joystick=true --sound=miniaudio
+    # Premake's generated windres rule tracks the .rc but not its .ico.
+    resource=obj/Win32/Release/ygoprodll/ygopro_rc.o
+    if [[ gframe/joypro.ico -nt "$resource" ]]; then rm -f "$resource"; fi
     make -C build -j"${JOBS:-3}" config=release_win32 CC=i686-w64-mingw32-gcc \
       CXX=i686-w64-mingw32-g++ AR=i686-w64-mingw32-ar RESCOMP=i686-w64-mingw32-windres \
       LDFLAGS='../../format.o -Wl,--undefined=__imp___vsnprintf -lmsvcrt-os' ygoprodll

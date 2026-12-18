@@ -66,6 +66,11 @@ struct SettingsWindow {
 	irr::gui::IGUIButton* linkLibrary{};
 	irr::gui::IGUIButton* copyDecks{};
 	irr::gui::IGUIStaticText* libraryStatus{};
+	irr::gui::IGUIButton* downloadArt{};
+	irr::gui::IGUIStaticText* artStatus{};
+	irr::gui::IGUIButton* checkJoy{};
+	irr::gui::IGUICheckBox* autoJoy{};
+	irr::gui::IGUIStaticText* updateStatus{};
 	irr::gui::IGUICheckBox* chkShowFPS;
 	irr::gui::IGUICheckBox* chkHidePasscodeScope;
 	irr::gui::IGUICheckBox* chkShowScopeLabel;

@@ -69,6 +69,20 @@ for platform, triplet in [("mac", "vcpkg/installed/arm64-osx"), ("windows", "win
             if path.is_symlink() or ".git" in path.parts:
                 raise ValueError(path)
             z.write(path, path.relative_to(out.parent))
+    # Update payload: never ship a config, a deck or an arbitrary script to
+    # the self-updater. The client checks GitHub's SHA-256 before parsing.
+    program = out / ("JoyPro.app" if platform == "mac" else "JoyPro.exe")
+    files = list(program.rglob("*")) if platform == "mac" else [program]
+    files.extend((out / "textures/joypro").glob("*"))
+    with (release / f"{folder}.jpu").open("xb") as package:
+        package.write(b"JPU1\n")
+        for path in sorted(files):
+            if not path.is_file():
+                continue
+            name = path.relative_to(out).as_posix()
+            package.write(f"{name}\n{path.stat().st_size}\n".encode("ascii"))
+            with path.open("rb") as src:
+                shutil.copyfileobj(src, package)
 
 # GitHub's automatic source download omits the vendored submodule contents.
 # Use Git's tracked paths only, including the pinned nested Lua checkout.

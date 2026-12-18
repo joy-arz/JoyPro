@@ -26,6 +26,15 @@
 			break;
 		case 1:
 			snap("settings.png");
+			static_cast<irr::gui::IGUITabControl*>(gSettings.library.tab->getParent())->setActiveTab(gSettings.library.tab);
+			maintenance.toggleArt(*this);
+			stage = 13;
+			next = ms + 650;
+			break;
+		case 13:
+			snap("library.png");
+			if(!gSettings.downloadArt->isEnabled() || std::wstring(gSettings.artStatus->getText()).find(L"Done") != 0)
+				std::_Exit(9);
 			gSettings.window->setVisible(false);
 			RefreshDeck(cbDBDecks);
 			if(!cbDBDecks->getItemCount())

@@ -22,6 +22,7 @@
 #include "windbot_panel.h"
 #include "ocgapi_types.h"
 #include "dllinterface.h"
+#include "joy_maintenance.h"
 
 struct unzip_payload;
 class CGUISkinSystem;
@@ -542,6 +543,7 @@ public:
 	void RefreshJoyHistory();
 	void ConfigureJoyLibrary(bool copyDecks);
 	void OpenJoyDeckFolder();
+	joypro::Maintenance maintenance;
 	irr::video::ITexture* JoyProxy(uint32_t code) const;
 	struct {
 		irr::video::ITexture* mat[2]{};

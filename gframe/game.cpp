@@ -1106,6 +1106,7 @@ void Game::Initialize() {
 
 	LoadGithubRepositories();
 	LoadCore();
+	maintenance.startCheck(true);
 	RefreshUICoreVersion();
 	ApplySkin(EPRO_TEXT(""), true);
 	auto selectedLocale = gSettings.cbCurrentLocale->getSelected();
@@ -1645,8 +1646,10 @@ void Game::PopulateSettingsWindow() {
 			badge->setToolTipText(gSettings.joyEmblem->getItem(i));
 			gSettings.badges[i] = badge;
 		}
-		env->addStaticText(L"Emblems stay on this device. Nickname changes apply to future duels.",
-			Scale(24, 344, 608, 386), false, true, panel);
+		gSettings.autoJoy = env->addCheckBox(!gGameConfig->noClientUpdates, Scale(24, 335, 391, 362), panel, -1,
+			L"Auto-update JoyPro on exit");
+		gSettings.checkJoy = env->addButton(Scale(409, 330, 595, 363), panel, -1, L"Check for updates");
+		gSettings.updateStatus = env->addStaticText(L"", Scale(24, 373, 620, 418), false, true, panel);
 	}
 	{
 		gSettings.library.construct(env, gSettings.tabcontrolwindow, L"EDOPro files");
@@ -1671,7 +1674,10 @@ void Game::PopulateSettingsWindow() {
 		gSettings.copyDecks = env->addButton(Scale(224, 293, 416, 331), panel, -1, L"Import missing decks");
 		joy.settingsFolder = env->addButton(Scale(427, 293, 623, 331), panel, -1, L"Open deck folder");
 		gSettings.libraryStatus = env->addStaticText(L"Restart JoyPro after changing picture sources.",
-			Scale(24, 344, 626, 403), false, true, panel);
+			Scale(24, 335, 626, 362), false, true, panel);
+		gSettings.downloadArt = env->addButton(Scale(24, 365, 185, 401), panel, -1, L"Download art");
+		gSettings.artStatus = env->addStaticText(L"Checks every loaded card. Uses linked pictures first, then your authorized URL.",
+			Scale(197, 364, 630, 422), false, true, panel);
 	}
 
 	irr::s32 cur_y = 5;
@@ -2101,6 +2107,7 @@ bool Game::MainLoop() {
 			}
 		}
 		UpdateJoyTheme();
+		maintenance.refresh(*this);
 		ParseGithubRepositories(gRepoManager->GetReadyRepos());
 		if(ServerLobby::HasRefreshedRooms())
 			ServerLobby::FillOnlineRooms();
@@ -2388,6 +2395,7 @@ bool Game::MainLoop() {
 	ReplayMode::StopReplay(true);
 	ClearTextures();
 	SaveConfig();
+	maintenance.finish(!restart && !gGameConfig->noClientUpdates);
 	//device->drop();
 	return restart;
 }
@@ -2606,6 +2614,7 @@ inline void TrySaveInt(T& dest, const irr::gui::IGUIElement* src) {
 	catch (...) {}
 }
 void Game::SaveConfig() {
+	gGameConfig->noClientUpdates = !gSettings.autoJoy->isChecked();
 	gGameConfig->nickname = ebNickName->getText();
 	gGameConfig->lastallowedcards = cbRule->getSelected();
 	gGameConfig->lastDuelParam = duel_param;

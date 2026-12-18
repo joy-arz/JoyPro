@@ -43,6 +43,7 @@ ygopro_sources = [
 	'game.cpp',
 	'joy_hud.cpp',
 	'joy_skin.cpp',
+	'joy_maintenance.cpp',
 	'generic_duel.cpp',
 	'gframe.cpp',
 	'image_downloader.cpp',
