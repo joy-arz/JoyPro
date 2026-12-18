@@ -8,8 +8,9 @@ client, Irrlicht, duel core, rule scripts and replay formats remain the foundati
 
 Extract the **whole** platform ZIP into a writable folder. First launch needs
 internet for Project Ignis data. Wait for the repositories to finish. No card
-art is included. To use your existing decks and pictures, open Settings /
-Profile → EDOPro files. Report fork-specific issues here, not to Project Ignis.
+art is included. Missing images download automatically from Project Ignis.
+Use Settings / Profile → EDOPro files to preload art or link an existing
+picture folder. Report fork-specific issues here, not to Project Ignis.
 
 ## Upstream: [Project Ignis](https://github.com/ProjectIgnis) EDOPro
 

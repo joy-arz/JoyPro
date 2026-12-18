@@ -5,6 +5,7 @@
 #include "game_config.h"
 #include "repo_manager.h"
 #include "image_downloader.h"
+#include "joy_library.h"
 #include "config.h"
 #include "game.h"
 #include "server_lobby.h"
@@ -332,7 +333,7 @@ void Game::Initialize() {
 	wCardImg = env->addStaticText(L"", Scale(1, 1, 1 + CARD_IMG_WRAPPER_WIDTH, 1 + CARD_IMG_WRAPPER_HEIGHT), true, false, 0, -1, true);
 	wCardImg->setBackgroundColor(skin::CARDINFO_IMAGE_BACKGROUND_VAL);
 	wCardImg->setVisible(false);
-	imgCard = AlignElementWithParent(env->addImage(Scale(10, 9, 10 + CARD_IMG_WIDTH, 9 + CARD_IMG_HEIGHT), wCardImg));
+	imgCard = AlignElementWithParent(env->addImage(Scale(10, EDOPRO_MACOS ? 28 : 9, 10 + CARD_IMG_WIDTH, 9 + CARD_IMG_HEIGHT), wCardImg));
 	imgCard->setImage(imageManager.tCover[0]);
 	imgCard->setScaleImage(true);
 	imgCard->setUseAlphaChannel(true);
@@ -878,6 +879,7 @@ void Game::Initialize() {
 	wChat->setVisible(false);
 	env->addStaticText(L"CHAT", Scale(8, 3, 51, 24), false, false, wChat);
 	ebChatInput = env->addEditBox(L"", Scale(53, 2, 710, 22), true, wChat, EDITBOX_CHAT);
+	ebChatInput->setMax(255);
 	ebChatInput->setAlignment(irr::gui::EGUIA_UPPERLEFT, irr::gui::EGUIA_LOWERRIGHT, irr::gui::EGUIA_UPPERLEFT, irr::gui::EGUIA_LOWERRIGHT);
 	//swap
 	btnSpectatorSwap = AlignElementWithParent(env->addButton(Scale(205, 100, 295, 135), 0, BUTTON_REPLAY_SWAP, gDataManager->GetSysString(1346).data()));
@@ -1507,10 +1509,15 @@ void Game::PopulateTabSettingsWindow() {
 		defaultStrings.emplace_back(tabChat, 1279);
 		lstChat = env->addListBox(Scale(10, 10, 290, 290), tabChat, -1, false);
 		lstChat->setItemHeight(Scale(18));
+		tabChatMode = env->addStaticText(L"Local notes only", Scale(10, 231, 290, 254), false, false, tabChat);
+		tabChatInput = env->addEditBox(L"", Scale(10, 256, 219, 286), true, tabChat, EDITBOX_CHAT);
+		tabChatInput->setMax(255);
+		tabChatSend = env->addButton(Scale(225, 256, 290, 286), tabChat, -1, L"Note");
 		btnClearChat = env->addButton(Scale(160, 300, 260, 325), tabChat, BUTTON_CLEAR_CHAT, gDataManager->GetSysString(1282).data());
 		defaultStrings.emplace_back(btnClearChat, 1282);
 		btnExpandChat = env->addButton(Scale(40, 300, 140, 325), tabChat, BUTTON_EXPAND_INFOBOX, gDataManager->GetSysString(2043).data());
 		defaultStrings.emplace_back(btnExpandChat, 2043);
+		LayoutJoyChat();
 	}
 	//system
 	{
@@ -1631,7 +1638,7 @@ void Game::PopulateSettingsWindow() {
 			return box;
 		};
 		gSettings.joyTheme = choice(24, L"Duel board", { L"A   /   Tournament Desk", L"B   /   Arcane Arena" }, gGameConfig->joyTheme);
-		gSettings.joyMotion = choice(66, L"Summon effects", { L"System", L"Full", L"Reduced", L"Off" }, gGameConfig->joyMotion);
+		gSettings.joyMotion = choice(66, L"Duel effects", { L"System", L"Full", L"Reduced", L"Off" }, gGameConfig->joyMotion);
 		env->addStaticText(L"Nickname", Scale(24, 136, 190, 160), false, false, panel);
 		gSettings.joyName = env->addEditBox(gGameConfig->nickname.data(), Scale(196, 132, 596, 160), true, panel);
 		gSettings.joyEmblem = choice(174, L"Local emblem", { L"Wolf", L"Hawk", L"Fox", L"Iris", L"Crane", L"Crest" }, gGameConfig->joyEmblem);
@@ -1663,20 +1670,22 @@ void Game::PopulateSettingsWindow() {
 			Scale(24, 47, 626, 75), false, true, panel);
 		gSettings.libraryRoot = env->addEditBox(Utils::ToUnicodeIfNeeded(gGameConfig->joyLibrary).c_str(),
 			Scale(24, 76, 623, 107), true, panel);
-		env->addStaticText(L"Pictures are read in place. Import copies .ydk files to JoyPro and skips existing names.",
+		env->addStaticText(L"Optional. JoyPro can read an existing picture cache and import missing .ydk decks.",
 			Scale(24, 116, 625, 156), false, true, panel);
-		title(168, L"Optional card image URL");
-		env->addStaticText(L"Use an authorized HTTPS image source with {} for the card ID. Leave blank for local files.",
-			Scale(24, 200, 625, 238), false, true, panel);
-		gSettings.pictureURL = env->addEditBox(Utils::ToUnicodeIfNeeded(gGameConfig->joyPictureURL).c_str(),
-			Scale(24, 240, 623, 271), true, panel);
-		gSettings.linkLibrary = env->addButton(Scale(24, 293, 213, 331), panel, -1, L"Save picture sources");
+		title(162, L"Card art");
+		gSettings.autoArt = env->addCheckBox(gGameConfig->joyAutoArt, Scale(24, 197, 620, 225), panel, -1,
+			L"Automatically download missing pictures when cards are shown");
+		env->addStaticText(gGameConfig->joyPictureURL == joypro::ignisPictures ?
+			L"Source: Project Ignis. Download art preloads missing pictures to JoyPro’s pics folder. This can use several GB." :
+			L"Using your configured picture source. Download art preloads missing pictures to JoyPro’s pics folder.",
+			Scale(24, 232, 623, 282), false, true, panel);
+		gSettings.linkLibrary = env->addButton(Scale(24, 293, 213, 331), panel, -1, L"Save settings");
 		gSettings.copyDecks = env->addButton(Scale(224, 293, 416, 331), panel, -1, L"Import missing decks");
 		joy.settingsFolder = env->addButton(Scale(427, 293, 623, 331), panel, -1, L"Open deck folder");
 		gSettings.libraryStatus = env->addStaticText(L"Restart JoyPro after changing picture sources.",
 			Scale(24, 335, 626, 362), false, true, panel);
 		gSettings.downloadArt = env->addButton(Scale(24, 365, 185, 401), panel, -1, L"Download art");
-		gSettings.artStatus = env->addStaticText(L"Checks every loaded card. Uses linked pictures first, then your authorized URL.",
+		gSettings.artStatus = env->addStaticText(L"Uses existing pictures first. Only missing images are requested.",
 			Scale(197, 364, 630, 422), false, true, panel);
 	}
 
@@ -2156,7 +2165,7 @@ bool Game::MainLoop() {
 			linePatternGL = (linePatternGL << 1) | (linePatternGL >> 15);
 		}
 		atkframe += 0.1f * (float)delta_time * 60.0f / 1000.0f;
-		atkdy = (float)sin(atkframe);
+		atkdy = JoyFullMotion() ? static_cast<float>(sin(atkframe)) : 0.f;
 		driver->beginScene(true, true, irr::video::SColor(0, 0, 0, 0));
 		gMutex.lock();
 		if(dInfo.isInDuel) {
@@ -2237,6 +2246,15 @@ bool Game::MainLoop() {
 			fpsCounter->setRelativePosition(Resize(1024 - fpsCounterWidth, 620, 1024, 640));
 		}
 		wBtnSettings->setVisible(!(wMainMenu->isVisible() || is_building || is_siding || dInfo.isInDuel || open_file));
+		if(wInfos->isVisible() && tabChat->isVisible()) {
+			const bool online = HasRoomChat();
+			const wchar_t* label = online ? L"Send" : L"Note";
+			if(wcscmp(tabChatSend->getText(), label)) {
+				tabChatInput->setText(L"");
+				tabChatSend->setText(label);
+				tabChatMode->setText(online ? L"Room chat  /  Enter to send" : L"Local notes only");
+			}
+		}
 		DrawGUI();
 		DrawSpec();
 		if(cardimagetextureloading) {
@@ -2614,6 +2632,7 @@ inline void TrySaveInt(T& dest, const irr::gui::IGUIElement* src) {
 	catch (...) {}
 }
 void Game::SaveConfig() {
+	gGameConfig->joyAutoArt = gSettings.autoArt->isChecked();
 	gGameConfig->noClientUpdates = !gSettings.autoJoy->isChecked();
 	gGameConfig->nickname = ebNickName->getText();
 	gGameConfig->lastallowedcards = cbRule->getSelected();
@@ -3827,7 +3846,7 @@ void Game::OnResize() {
 	lstsSize.LowerRightCorner.Y = expandSize.UpperLeftCorner.Y - Scale(10);
 
 	lstLog->setRelativePosition(lstsSize);
-	lstChat->setRelativePosition(lstsSize);
+	LayoutJoyChat();
 
 	imageManager.ClearTexture(true);
 	btnPSAD->setImage(imageManager.tCover[0]);

@@ -16,7 +16,7 @@
 #include <thread>
 
 #ifndef JOYPRO_VERSION
-#define JOYPRO_VERSION "v0.1.0"
+#define JOYPRO_VERSION "v0.1.1"
 #endif
 
 namespace joypro {
@@ -117,11 +117,7 @@ void Maintenance::toggleArt(Game& game) {
 		view.artStatus->setText(L"Wait for the card repositories to finish, then try again.");
 		return;
 	}
-	const auto url = Utils::ToUTF8IfNeeded(view.pictureURL->getText());
-	if(!url.empty() && !validSource(url)) {
-		view.artStatus->setText(L"Use a trusted HTTPS URL with a single {} for the card ID.");
-		return;
-	}
+	const auto url = cli_args[REPOS_READ_ONLY].enabled ? std::string{} : gGameConfig->joyPictureURL;
 	// Take a snapshot before starting the worker. Never inspect a live hand
 	// or retain a pointer into a database across a resource reload.
 	std::vector<uint32_t> ids;
@@ -244,7 +240,7 @@ void Maintenance::refresh(Game& game) {
 	}
 	const auto label = !done ? L"Checking" : stopArt ? L"Cancelled" : n == total ? L"Done" : L"Source stopped";
 	view.artStatus->setText(epro::format(L"{} {}/{} · {} saved · {} missing\n{}", label, n, total, saved.load(), missed.load(),
-		done && missed && !view.pictureURL->getText()[0] ? L"Add a picture URL to download missing images." :
+		done && missed && cli_args[REPOS_READ_ONLY].enabled ? L"Read-only mode: no downloads." :
 		done && saved ? L"Restart to refresh cached thumbnails." : L"").data());
 }
 

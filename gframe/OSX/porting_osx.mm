@@ -45,6 +45,16 @@ static EdoproHandler* handler;
 
 namespace porting {
 
+void configureTitleBar(void* window) {
+	NSWindow* client = (NSWindow*)window;
+	if(!client) return;
+	client.styleMask |= NSWindowStyleMaskFullSizeContentView;
+	client.titlebarAppearsTransparent = YES;
+	client.titleVisibility = NSWindowTitleHidden;
+	if(@available(macOS 11.0, *))
+		client.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+}
+
 bool reduceMotion() {
 	if(@available(macOS 10.12, *))
 		return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion];

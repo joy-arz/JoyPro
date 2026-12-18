@@ -2696,6 +2696,7 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 		bool rev = mainGame->dField.deck_reversed;
 		auto lock = LockIf();
 		if(!mainGame->dInfo.isCatchingUp) {
+			mainGame->JoyEvent(L"SHUFFLE", player);
 			mainGame->dField.deck_reversed = false;
 			if(rev) {
 				for(const auto& pcard : mainGame->dField.deck[player])
@@ -2948,12 +2949,8 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 			}
 		}
 		if(!mainGame->dInfo.isCatchingUp) {
-			mainGame->showcardcode = 10;
-			mainGame->showcarddif = 30;
-			mainGame->showcardp = 0;
-			mainGame->showcard = 101;
-			mainGame->WaitFrameSignal(40, lock);
-			mainGame->showcard = 0;
+			mainGame->JoyEvent(epro::format(L"TURN {}", mainGame->dInfo.turn),
+				(mainGame->dInfo.turn % 2 != 0) == mainGame->dInfo.isFirst ? 0 : 1);
 		}
 		return true;
 	}
@@ -3036,7 +3033,10 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 			break;
 		}
 		if(!mainGame->dInfo.isCatchingUp) {
-			mainGame->AddLog(epro::format(L"{}   /   {}", mainGame->dInfo.turn, event_string));
+			if(phase == PHASE_MAIN1 || phase == PHASE_MAIN2)
+				mainGame->JoyEvent(phase == PHASE_MAIN1 ? L"MAIN PHASE 1" : L"MAIN PHASE 2");
+			else if(phase == PHASE_DRAW || phase == PHASE_STANDBY || phase == PHASE_BATTLE_START || phase == PHASE_END)
+				mainGame->JoyEvent(event_string);
 		}
 		return true;
 	}
@@ -3054,6 +3054,14 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 				Play(SoundManager::SFX::BANISHED);
 		}
 		auto lock = LockIf();
+		if(previous.controler < 2 && previous.location != current.location && (previous.location & LOCATION_ONFIELD)) {
+			if(reason & REASON_DESTROY)
+				mainGame->JoyEvent(L"DESTROYED", previous.controler);
+			else if(reason & REASON_RELEASE)
+				mainGame->JoyEvent(L"TRIBUTE", previous.controler);
+			else if(current.location == LOCATION_REMOVED)
+				mainGame->JoyEvent(L"BANISHED", previous.controler);
+		}
 		if (previous.location == 0) {
 			ClientCard* pcard = new ClientCard{};
 			pcard->position = current.position;
@@ -3292,6 +3300,7 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 				const auto loc = CoreUtils::ReadLocInfo(pbuf, compat);
 				if(loc.controler < 2 && loc.location == LOCATION_MZONE && loc.sequence < 7 && (loc.position & POS_FACEUP)) {
 					auto& cue = mainGame->joy.duel;
+					cue.summonLabel = L"SUMMON";
 					cue.player = mainGame->LocalPlayer(loc.controler);
 					cue.sequence = static_cast<uint8_t>(loc.sequence);
 					cue.remainingMs = 1150;
@@ -3306,19 +3315,22 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 	}
 	case MSG_SPSUMMONING: {
 		const auto code = BufferIO::Read<uint32_t>(pbuf);
-		/*CoreUtils::loc_info info = CoreUtils::ReadLocInfo(pbuf, mainGame->dInfo.compat_mode);*/
 		if(!code || !PlayChant(SoundManager::CHANT::SUMMON, code))
 			Play(SoundManager::SFX::SPECIAL_SUMMON);
 		if(!mainGame->dInfo.isCatchingUp) {
 			std::unique_lock<epro::mutex> lock(mainGame->gMutex);
 			event_string = epro::sprintf(gDataManager->GetSysString(1605), gDataManager->GetName(code));
-			if(code) {
-				mainGame->showcardcode = code;
-				mainGame->showcarddif = 1;
-				mainGame->showcard = 5;
-				mainGame->WaitFrameSignal(30, lock);
-				mainGame->showcard = 0;
-				mainGame->WaitFrameSignal(11, lock);
+			const bool compat = mainGame->dInfo.compat_mode;
+			if(code && len >= (compat ? 8u : 14u)) {
+				const auto loc = CoreUtils::ReadLocInfo(pbuf, compat);
+				if(loc.controler < 2 && loc.location == LOCATION_MZONE && loc.sequence < 7 && (loc.position & POS_FACEUP)) {
+					auto& cue = mainGame->joy.duel;
+					cue.summonLabel = L"SPECIAL SUMMON";
+					cue.player = mainGame->LocalPlayer(loc.controler);
+					cue.sequence = static_cast<uint8_t>(loc.sequence);
+					cue.remainingMs = 1150;
+					mainGame->AddLog(event_string);
+				}
 			}
 		}
 		return true;
@@ -3340,14 +3352,14 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 			std::unique_lock<epro::mutex> lock(mainGame->gMutex);
 			event_string = epro::sprintf(gDataManager->GetSysString(1607), gDataManager->GetName(code));
 			mainGame->dField.MoveCard(pcard, 10);
-			mainGame->WaitFrameSignal(11, lock);
-			mainGame->showcardcode = code;
-			mainGame->showcarddif = 0;
-			mainGame->showcardp = 0;
-			mainGame->showcard = 7;
-			mainGame->WaitFrameSignal(30, lock);
-			mainGame->showcard = 0;
-			mainGame->WaitFrameSignal(11, lock);
+			if(code && info.location == LOCATION_MZONE && info.sequence < 7 && (info.position & POS_FACEUP)) {
+				auto& cue = mainGame->joy.duel;
+				cue.summonLabel = L"FLIP SUMMON";
+				cue.player = info.controler;
+				cue.sequence = static_cast<uint8_t>(info.sequence);
+				cue.remainingMs = 1150;
+				mainGame->AddLog(event_string);
+			}
 		}
 		return true;
 	}
@@ -3373,25 +3385,9 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 			if(!mainGame->dInfo.isCatchingUp)
 				mainGame->dField.MoveCard(pcard, 10);
 		}
-		if(!mainGame->dInfo.isCatchingUp) {
-			mainGame->showcardcode = code;
-			mainGame->showcarddif = 0;
-			mainGame->showcard = 1;
-			pcard->is_highlighting = true;
-			if(pcard->location & 0x30) {
-				constexpr float milliseconds = 5.0f * 1000.0f / 60.0f;
-				float shift = -0.75f / milliseconds;
-				if(info.controler == 1) shift *= -1.0f;
-				pcard->dPos.set(shift, 0, 0);
-				pcard->dRot.set(0, 0, 0);
-				pcard->is_moving = true;
-				pcard->aniFrame = milliseconds;
-				mainGame->WaitFrameSignal(30, lock);
-				mainGame->dField.MoveCard(pcard, 5);
-			} else
-				mainGame->WaitFrameSignal(30, lock);
-			pcard->is_highlighting = false;
-		}
+		mainGame->JoyEvent(epro::format(L"ACTIVATE   /   CL {}", mainGame->dField.chains.size() + 1), cc);
+		if(code && !mainGame->dInfo.isCatchingUp)
+			mainGame->AddLog(epro::format(L"CL {}   {}", mainGame->dField.chains.size() + 1, gDataManager->GetName(code)), code);
 		mainGame->dField.current_chain.chain_card = pcard;
 		mainGame->dField.current_chain.code = code;
 		mainGame->dField.current_chain.desc = desc;
@@ -3423,24 +3419,16 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 		auto lock = LockIf();
 		event_string = epro::sprintf(gDataManager->GetSysString(1609), gDataManager->GetName(mainGame->dField.current_chain.code));
 		mainGame->dField.chains.push_back(mainGame->dField.current_chain);
-		if (ct > 1 && !mainGame->dInfo.isCatchingUp)
-			mainGame->WaitFrameSignal(20, lock);
+		if(ct > 1)
+			mainGame->JoyEvent(epro::format(L"CHAIN LINK {}", ct));
 		mainGame->dField.last_chain = true;
 		return true;
 	}
 	case MSG_CHAIN_SOLVING: {
 		const auto ct = BufferIO::Read<uint8_t>(pbuf);
 		auto lock = LockIf();
-		if(!mainGame->dInfo.isCatchingUp) {
-			if(mainGame->dField.last_chain)
-				mainGame->WaitFrameSignal(11, lock);
-			for(int i = 0; i < 5; ++i) {
-				mainGame->dField.chains[ct - 1].solved = false;
-				mainGame->WaitFrameSignal(3, lock);
-				mainGame->dField.chains[ct - 1].solved = true;
-				mainGame->WaitFrameSignal(3, lock);
-			}
-		} else {
+		if(ct && ct <= mainGame->dField.chains.size()) {
+			mainGame->JoyEvent(epro::format(L"RESOLVE   /   CL {}", ct));
 			mainGame->dField.chains[ct - 1].solved = true;
 		}
 		mainGame->dField.last_chain = false;
@@ -3464,11 +3452,7 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 		const auto ct = BufferIO::Read<uint8_t>(pbuf);
 		if(!mainGame->dInfo.isCatchingUp) {
 			std::unique_lock<epro::mutex> lock(mainGame->gMutex);
-			mainGame->showcardcode = mainGame->dField.chains[ct - 1].code;
-			mainGame->showcarddif = 0;
-			mainGame->showcard = 3;
-			mainGame->WaitFrameSignal(30, lock);
-			mainGame->showcard = 0;
+			mainGame->JoyEvent(epro::format(L"NEGATED   /   CL {}", ct));
 		}
 		return true;
 	}
@@ -3559,6 +3543,7 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 			}
 		}
 		event_string = epro::sprintf(gDataManager->GetSysString(1611 + player), count);
+		mainGame->JoyEvent(epro::format(L"DRAW   +{}", count), player);
 		return true;
 	}
 	case MSG_DAMAGE: {
@@ -3570,16 +3555,8 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 			final = 0;
 		auto lock = LockIf();
 		if(!mainGame->dInfo.isCatchingUp) {
-			mainGame->lpd = (mainGame->dInfo.lp[player] - final) / 10;
 			event_string = epro::sprintf(gDataManager->GetSysString(1613 + player), val);
-			mainGame->lpccolor = 0xff0000;
-			mainGame->lpcalpha = 0xff;
-			mainGame->lpplayer = player;
-			mainGame->lpcstring = epro::format(L"-{}", val);
-			mainGame->WaitFrameSignal(30, lock);
-			mainGame->lpframe = 10;
-			mainGame->WaitFrameSignal(11, lock);
-			mainGame->lpcstring = L"";
+			mainGame->JoyEvent(epro::format(L"DAMAGE   -{}", val), player);
 		}
 		mainGame->dInfo.lp[player] = final;
 		mainGame->dInfo.strLP[player] = epro::to_wstring(mainGame->dInfo.lp[player]);
@@ -3592,16 +3569,8 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 		const int final = mainGame->dInfo.lp[player] + val;
 		auto lock = LockIf();
 		if(!mainGame->dInfo.isCatchingUp) {
-			mainGame->lpd = (mainGame->dInfo.lp[player] - final) / 10;
 			event_string = epro::sprintf(gDataManager->GetSysString(1615 + player), val);
-			mainGame->lpccolor = 0x00ff00;
-			mainGame->lpcalpha = 0xff;
-			mainGame->lpplayer = player;
-			mainGame->lpcstring = epro::format(L"+{}", val);
-			mainGame->WaitFrameSignal(30, lock);
-			mainGame->lpframe = 10;
-			mainGame->WaitFrameSignal(11, lock);
-			mainGame->lpcstring = L"";
+			mainGame->JoyEvent(epro::format(L"RECOVER   +{}", val), player);
 		}
 		mainGame->dInfo.lp[player] = final;
 		mainGame->dInfo.strLP[player] = epro::to_wstring(mainGame->dInfo.lp[player]);
@@ -3634,12 +3603,7 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 		const auto player = mainGame->LocalPlayer(BufferIO::Read<uint8_t>(pbuf));
 		const auto val = BufferIO::Read<uint32_t>(pbuf);
 		auto lock = LockIf();
-		if(!mainGame->dInfo.isCatchingUp) {
-			mainGame->lpd = (mainGame->dInfo.lp[player] - val) / 10;
-			mainGame->lpplayer = player;
-			mainGame->lpframe = 10;
-			mainGame->WaitFrameSignal(11, lock);
-		}
+		mainGame->JoyEvent(epro::format(L"LP   {}", val), player);
 		mainGame->dInfo.lp[player] = val;
 		mainGame->dInfo.strLP[player] = epro::to_wstring(mainGame->dInfo.lp[player]);
 		return true;
@@ -3698,17 +3662,7 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 		if (final < 0)
 			final = 0;
 		auto lock = LockIf();
-		if(!mainGame->dInfo.isCatchingUp) {
-			mainGame->lpd = (mainGame->dInfo.lp[player] - final) / 10;
-			mainGame->lpccolor = 0x0000ff;
-			mainGame->lpcalpha = 0xff;
-			mainGame->lpplayer = player;
-			mainGame->lpcstring = epro::format(L"-{}", cost);
-			mainGame->WaitFrameSignal(30, lock);
-			mainGame->lpframe = 10;
-			mainGame->WaitFrameSignal(11, lock);
-			mainGame->lpcstring = L"";
-		}
+		mainGame->JoyEvent(epro::format(L"LP COST   -{}", cost), player);
 		mainGame->dInfo.lp[player] = final;
 		mainGame->dInfo.strLP[player] = epro::to_wstring(mainGame->dInfo.lp[player]);
 		return true;
@@ -3767,7 +3721,6 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 		const bool is_direct = info2.location == 0;
 		info2.controler = mainGame->LocalPlayer(info2.controler);
 		std::unique_lock<epro::mutex> lock(mainGame->gMutex);
-		float sy;
 		float xa = mainGame->dField.attacker->curPos.X;
 		float ya = mainGame->dField.attacker->curPos.Y;
 		float xd, yd;
@@ -3782,16 +3735,12 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 			xd = 3.95f;
 			yd = (info1.controler == 0) ? -3.5f : 3.5f;
 		}
-		sy = std::sqrt((xa - xd) * (xa - xd) + (ya - yd) * (ya - yd)) / 2.0f;
-		mainGame->atk_t.set((xa + xd) / 2, (ya + yd) / 2, 0);
-		mainGame->atk_r.set(0, 0, -std::atan((xd - xa) / (yd - ya)));
-		if(ya <= yd)
-			mainGame->atk_r.Z += irr::core::PI;
-		matManager.GenArrow(sy);
-		mainGame->attack_sv = 0.0f;
-		mainGame->is_attacking = true;
-		mainGame->WaitFrameSignal(40, lock);
-		mainGame->is_attacking = false;
+		auto& cue = mainGame->joy.duel;
+		cue.from.set(xa, ya, 0);
+		cue.to.set(xd, yd, 0);
+		cue.incoming = info1.controler != 0;
+		cue.attackMs = 1050;
+		mainGame->JoyEvent(is_direct ? L"DIRECT ATTACK" : cue.incoming ? L"INCOMING ATTACK" : L"ATTACK", info1.controler);
 		return true;
 	}
 	case MSG_BATTLE: {
@@ -3831,6 +3780,9 @@ int DuelClient::ClientAnalyze(const uint8_t* msg, uint32_t len) {
 		return true;
 	}
 	case MSG_ATTACK_DISABLED: {
+		auto lock = LockIf();
+		mainGame->joy.duel.attackMs = 0;
+		mainGame->JoyEvent(L"ATTACK BLOCKED");
 		event_string = epro::sprintf(gDataManager->GetSysString(1621), gDataManager->GetName(mainGame->dField.attacker->code));
 		return true;
 	}

@@ -61,9 +61,7 @@ static size_t write_data(char *ptr, size_t size, size_t nmemb, void *userdata) {
 		if(data->header_written == header_size && ImageHeaderType(data->header) == UNK_FILE)
 			return 0xffffffff;
 	}
-	FILE* out = data->stream;
-	fwrite(ptr, 1, nbytes, out);
-	return nbytes;
+	return fwrite(ptr, 1, nbytes, data->stream);
 }
 static epro::path_stringview GetExtension(const std::array<uint8_t, 8>& header) {
 	switch(ImageHeaderType(header)) {
@@ -89,6 +87,9 @@ void ImageDownloader::DownloadPic() {
 	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &payload);
 	curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 30L);
+	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 45L);
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, "JoyPro/EDOPro");
+	curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(12 * 1024 * 1024));
 	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
 	if(gGameConfig->ssl_certificate_path.size() && Utils::FileExists(Utils::ToPathString(gGameConfig->ssl_certificate_path)))
 		curl_easy_setopt(curl, CURLOPT_CAINFO, gGameConfig->ssl_certificate_path.data());
@@ -153,12 +154,16 @@ void ImageDownloader::DownloadPic() {
 			}
 			SetPayloadAndUrl(epro::format(src.url, code), fp);
 			res = curl_easy_perform(curl);
-			fclose(fp);
+			if(fclose(fp) || payload.header_written != payload.header.size())
+				res = CURLE_WRITE_ERROR;
 			if(res == CURLE_OK) {
 				const auto ext = GetExtension(payload.header);
 				dest_folder.append(ext.data(), ext.size());
-				if(!Utils::FileMove(name, dest_folder))
+				if(!Utils::FileMove(name, dest_folder)) {
 					Utils::FileDelete(name);
+					if(!Utils::FileExists(dest_folder))
+						res = CURLE_WRITE_ERROR;
+				}
 				break;
 			}
 			if(gGameConfig->logDownloadErrors) {

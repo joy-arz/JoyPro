@@ -53,8 +53,10 @@ void DataHandler::LoadArchivesDB() {
 }
 
 void DataHandler::LoadPicUrls() {
-	if(joypro::validSource(configs->joyPictureURL))
-		imageDownloader->AddDownloadResource({ configs->joyPictureURL, imgType::ART });
+	if(!joypro::validSource(configs->joyPictureURL))
+		configs->joyPictureURL = joypro::ignisPictures;
+	if(configs->joyAutoArt && !cli_args[REPOS_READ_ONLY].enabled)
+		imageDownloader->AddDownloadResource({configs->joyPictureURL, imgType::ART});
 	for(auto& _config : { &configs->user_configs, &configs->configs }) {
 		const auto& config = *_config;
 		auto it = config.find("urls");
@@ -63,14 +65,10 @@ void DataHandler::LoadPicUrls() {
 				try {
 					const auto& type = obj.at("type").get_ref<const std::string&>();
 					const auto& url = obj.at("url").get_ref<const std::string&>();
+					if(type == "pic" || cli_args[REPOS_READ_ONLY].enabled)
+						continue;
 					if(url == "default") {
-						if(type == "pic") {
-#ifdef DEFAULT_PIC_URL
-							imageDownloader->AddDownloadResource({ DEFAULT_PIC_URL, imgType::ART });
-#else
-							continue;
-#endif
-						} else if(type == "field") {
+						if(type == "field") {
 #ifdef DEFAULT_FIELD_URL
 							imageDownloader->AddDownloadResource({ DEFAULT_FIELD_URL, imgType::FIELD });
 #else

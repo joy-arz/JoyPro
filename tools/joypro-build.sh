@@ -4,6 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case ${1:-} in
+  linux)
+    build-local/premake5 gmake2 --architecture=x64 --no-core=true \
+      --vcpkg-root=build-local/vcpkg --no-direct3d --no-joystick=true --sound=miniaudio
+    make -C build -j"${JOBS:-3}" config=release_x64 AR=gcc-ar ygoprodll
+    ;;
   mac)
     build-local/premake5 gmake2 --architecture=arm64 --no-core=true \
       --vcpkg-root=build-local/vcpkg --no-direct3d --no-joystick=true --sound=miniaudio
@@ -29,5 +34,5 @@ case ${1:-} in
       CXX=i686-w64-mingw32-g++ AR=i686-w64-mingw32-ar RESCOMP=i686-w64-mingw32-windres \
       LDFLAGS='../../format.o -Wl,--undefined=__imp___vsnprintf -lmsvcrt-os' ygoprodll
     ;;
-  *) echo "Use: bash tools/joypro-build.sh mac|windows" >&2; exit 2 ;;
+  *) echo "Use: bash tools/joypro-build.sh mac|windows|linux" >&2; exit 2 ;;
 esac

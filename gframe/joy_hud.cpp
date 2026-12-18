@@ -140,7 +140,7 @@ void Game::DrawJoySummon() {
 	const auto center = projection->getScreenCoordinatesFrom3DPosition((zone[0].Pos + zone[3].Pos) * .5f);
 	const bool night = gGameConfig->joyTheme == 1;
 	const auto& paint = night ? arena : desk;
-	const bool full = gGameConfig->joyMotion == 1 || (!gGameConfig->joyMotion && !joy.reduceMotion);
+	const bool full = JoyFullMotion();
 	const auto elapsed = 1150u - cue.remainingMs;
 	const auto duration = night ? 1080u : 740u;
 	if(full && elapsed < duration) {
@@ -152,10 +152,71 @@ void Game::DrawJoySummon() {
 		sprite(*this, {center.X - r, center.Y - r, center.X + r, center.Y + r}, {x, 256, x + 256, 512}, tint);
 	}
 	// Static, named information is identical in Full, Reduced and Off.
-	const int half = std::max(ResizeX(34), Scale(32));
+	const int half = static_cast<int>(textFont->getDimension(cue.summonLabel).Width) / 2 + Scale(9);
 	const int y = center.Y - ResizeY(35);
 	const Rect bounds(center.X - half, y, center.X + half, y + Scale(19));
 	driver->draw2DRectangle(paint.accent, bounds);
-	textFont->draw(L"SUMMON", bounds, paint.paper, true, true, &bounds);
+	textFont->draw(cue.summonLabel, bounds, paint.paper, true, true, &bounds);
+}
+
+bool Game::JoyFullMotion() const {
+	return gGameConfig->joyMotion == 1 || (!gGameConfig->joyMotion && !joy.reduceMotion);
+}
+
+// All calls come from the existing message stream under the duel lock.
+// Keep only labels and positions; never chase cards after their zone changes.
+void Game::JoyEvent(std::wstring label, int side) {
+	if(dInfo.isCatchingUp) return;
+	const int slot = side == 0 || side == 1 ? side : 2;
+	AddLog(slot == 2 ? label : epro::format(L"P{}   /   {}", slot + 1, label));
+	joy.duel.notices[slot] = {std::move(label), 1300};
+}
+
+void Game::DrawJoyEvents() {
+	auto& state = joy.duel;
+	if(dInfo.isCatchingUp) return;
+	const auto& paint = gGameConfig->joyTheme ? arena : desk;
+	const bool moving = JoyFullMotion();
+	for(int slot = 0; slot < 3; ++slot) {
+		auto& msg = state.notices[slot];
+		if(!msg.time) continue;
+		msg.time -= std::min(msg.time, delta_time);
+		const int center = slot == 0 ? 455 : slot == 1 ? 866 : 661;
+		const int width = std::min(ResizeX(91), Scale(12) + static_cast<int>(textFont->getDimension(msg.label.c_str()).Width / 2));
+		const int y = ResizeY(55) - (moving ? static_cast<int>(std::max(0.f, (msg.time - 1060.f) / 30.f)) : 0);
+		Rect bounds(ResizeX(center) - width, y, ResizeX(center) + width, y + Scale(21));
+		const auto color = slot == 0 ? paint.player : slot == 1 ? paint.opponent : paint.accent;
+		driver->draw2DRectangle(color, bounds);
+		textFont->drawustring(msg.label, bounds, paint.paper, true, true, &bounds);
+	}
+	if(!state.attackMs) return;
+	state.attackMs -= std::min(delta_time, state.attackMs);
+	auto* projection = smgr->getSceneCollisionManager();
+	auto a = projection->getScreenCoordinatesFrom3DPosition(state.from);
+	auto b = projection->getScreenCoordinatesFrom3DPosition(state.to);
+	const float dx = b.X - a.X, dy = b.Y - a.Y;
+	const auto length = std::hypot(dx, dy);
+	if(length < 1) return;
+	const auto at = [&](float d, float lateral) {
+		return irr::core::vector2di(a.X + static_cast<int>((dx * d - dy * lateral) / length),
+			a.Y + static_cast<int>((dy * d + dx * lateral) / length));
+	};
+	const float end = length - std::min(length / 5, static_cast<float>(Scale(22)));
+	const float tip = moving ? end * std::min(1.f, (1050 - state.attackMs) / 260.f) : end;
+	const float head = std::min(tip / 2, static_cast<float>(Scale(18)));
+	const auto ink = state.incoming ? paint.opponent : paint.player;
+	for(int offset = -Scale(3); offset <= Scale(3); ++offset) {
+		auto color = std::abs(offset) >= Scale(3) ? paint.paper : ink;
+		driver->draw2DLine(at(0, offset), at(tip, offset), color);
+		driver->draw2DLine(at(tip, offset), at(tip - head, offset - head * .6f), color);
+		driver->draw2DLine(at(tip, offset), at(tip - head, offset + head * .6f), color);
+	}
+	if(moving && state.attackMs < 800 && state.attackMs > 260) {
+		const int r = Scale(21 + static_cast<int>((800 - state.attackMs) / 16));
+		const int x = gGameConfig->joyTheme ? 256 : 0;
+		Color tint = paint.accent;
+		tint.setAlpha((state.attackMs - 260) * 190 / 540);
+		sprite(*this, {b.X-r,b.Y-r,b.X+r,b.Y+r}, {x,256,x+256,512}, tint);
+	}
 }
 }

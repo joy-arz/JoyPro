@@ -5,6 +5,9 @@
 
 namespace joypro {
 namespace fs = std::filesystem;
+// Public Project Ignis path used by EDOPro's Nix package. Keep both
+// download paths on one source, with an optional local configuration override.
+inline constexpr auto ignisPictures = "https://pics.projectignis.org:2096/pics/{}.jpg";
 inline bool validSource(const std::string& value) {
 	const auto token = value.find("{}");
 	const auto hostEnd = value.find('/', 8);

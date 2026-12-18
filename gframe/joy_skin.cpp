@@ -7,6 +7,7 @@
 #include "custom_skin_enum.h"
 #include "data_manager.h"
 #include "deck_manager.h"
+#include "duelclient.h"
 #include "joy_library.h"
 #include "fmt.h"
 
@@ -187,6 +188,38 @@ irr::video::ITexture* Game::JoyProxy(uint32_t code) const {
 	return joy.proxy[index] ? joy.proxy[index] : imageManager.tUnknown;
 }
 
+void Game::LayoutJoyChat() {
+	const auto row = btnExpandChat->getRelativePosition().UpperLeftCorner.Y;
+	const auto right = tabChat->getAbsolutePosition().getWidth() - Scale(10);
+	const auto left = Scale(10);
+	lstChat->setRelativePosition({left, Scale(8), right, row - Scale(65)});
+	tabChatMode->setRelativePosition({left, row - Scale(63), right, row - Scale(40)});
+	tabChatInput->setRelativePosition({left, row - Scale(39), right - Scale(72), row - Scale(8)});
+	tabChatSend->setRelativePosition({right - Scale(64), row - Scale(39), right, row - Scale(8)});
+}
+
+bool Game::HasRoomChat() const {
+	return !dInfo.isReplay && !dInfo.isSingleMode && wChat->isVisible() && DuelClient::IsConnected();
+}
+
+void Game::SendJoyChat(irr::gui::IGUIEditBox* input) {
+	const auto* message = input->getText();
+	if(!message[0]) return;
+	const bool online = HasRoomChat();
+	// Never send a draft that was typed as a private note on a mode change.
+	if(input == tabChatInput && (wcscmp(tabChatSend->getText(), L"Send") == 0) != online)
+		return;
+	if(online) {
+		uint16_t encoded[256]{};
+		const int len = BufferIO::EncodeUTF16(message, encoded, 256);
+		DuelClient::SendBufferToServer(CTOS_CHAT, encoded, len * sizeof(uint16_t));
+	} else if(input == tabChatInput) {
+		lstChat->addItem(epro::format(L"Note: {}", message).data());
+	} else return;
+	input->setText(L"");
+	env->setFocus(input);
+}
+
 void Game::RefreshJoyHistory() {
 	const int count = static_cast<int>(lstLog->getItemCount());
 	std::wstring lines;
@@ -230,13 +263,8 @@ void Game::ConfigureJoyLibrary(bool copyDecks) {
 		status->setText(L"Choose a full folder path containing pics, or clear the path to disconnect.");
 		return;
 	}
-	const auto url = Utils::ToUTF8IfNeeded(gSettings.pictureURL->getText());
-	if(!url.empty() && !joypro::validSource(url)) {
-		status->setText(L"Expected an HTTPS URL with one {} placeholder and no credentials.");
-		return;
-	}
 	gGameConfig->joyLibrary = path;
-	gGameConfig->joyPictureURL = url;
+	gGameConfig->joyAutoArt = gSettings.autoArt->isChecked();
 	status->setText(L"Close JoyPro normally and reopen it to use the new picture sources.");
 }
 }

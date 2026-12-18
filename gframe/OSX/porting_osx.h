@@ -9,6 +9,7 @@ void setupMenuBar(void (*fullscreenCallback)());
 
 void toggleFullScreen();
 bool reduceMotion();
+void configureTitleBar(void* window);
 
 std::string getWindowRect(void* window);
 void setWindowRect(void* window, const char* rect_string);

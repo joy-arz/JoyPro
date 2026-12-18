@@ -62,7 +62,7 @@ struct SettingsWindow {
 	irr::gui::IGUIButton* badges[6]{};
 	SettingsTab library;
 	irr::gui::IGUIEditBox* libraryRoot{};
-	irr::gui::IGUIEditBox* pictureURL{};
+	irr::gui::IGUICheckBox* autoArt{};
 	irr::gui::IGUIButton* linkLibrary{};
 	irr::gui::IGUIButton* copyDecks{};
 	irr::gui::IGUIStaticText* libraryStatus{};

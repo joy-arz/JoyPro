@@ -1,19 +1,26 @@
 #!/bin/bash
-# Provision a clean arm64 macOS runner. Never read a user's game directories.
+# Provision a clean runner. Never read a user's game directories.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-test "$(uname -m)" = arm64
 mkdir build-local
 cd build-local
 fetch() {
   curl --retry 4 -fsSL "$1" -o "$2"
   echo "$3  $2" | shasum -a 256 -c -
 }
+cache=https://github.com/edo9300/edopro-vcpkg-cache/releases/download/20261214
+if [[ "$(uname -s)" = Linux ]]; then
+  test "$(uname -m)" = x86_64
+  fetch https://github.com/premake/premake-core/releases/download/v5.0.0-beta2/premake-5.0.0-beta2-linux.tar.gz premake.tar.gz \
+    4186b8fd66b55df935280f55663c6e46fd568799d89b7ff6a3cfb20d58ff6224
+  fetch "$cache/installed_x64-linux.7z" linux.7z \
+    1e98f70db384e8e115dcfbbc7c309d62227978fcc1c9469df9ace9ed7a2614a1
+  archiver=$(command -v 7zz || command -v 7z)
+  "$archiver" x linux.7z -ovcpkg '-xr!tools'
+else
+test "$(uname -m)" = arm64
 fetch https://github.com/premake/premake-core/releases/download/v5.0.0-beta2/premake-5.0.0-beta2-macosx.tar.gz premake.tar.gz \
   620778e24847d4f8e2380cd98922977afec77cc8e805a77edcae1c05e0f6d44a
-tar xf premake.tar.gz
-./premake5 --version
-cache=https://github.com/edo9300/edopro-vcpkg-cache/releases/download/20261214
 fetch "$cache/installed_aarch64-osx-cctools.7z" mac.7z \
   525afe8ff408127f4954913ab9e3d0ad11c97ec71fb644afa15ab6029b28fcb6
 fetch "$cache/installed_x86-windows-mingw-static.zip" win.zip \
@@ -22,6 +29,9 @@ fetch https://raw.githubusercontent.com/fmtlib/fmt/12.1.0/src/format.cc format.c
   f349197184b097403798c08b1758f4f7405916157cc7bcd070ea331f9f6604d5
 unzip -q win.zip -d win
 7zz x mac.7z -ovcpkg '-xr!tools'
+fi
+tar xf premake.tar.gz
+./premake5 --version
 checkout() {
   git init -q "$2"
   git -C "$2" remote add origin "https://github.com/ProjectIgnis/$1.git"

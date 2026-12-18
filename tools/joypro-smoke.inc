@@ -19,6 +19,12 @@
 		next = ms + 100;
 		switch(stage) {
 		case 0:
+#ifdef JOY_TEST_ART
+			if(imageManager.GetTextureCard(2295441, imgType::ART) == imageManager.tUnknown)
+				break;
+			fprintf(stderr, "Project Ignis on-demand image rendered successfully\n");
+			std::_Exit(0);
+#endif
 			snap("home.png");
 			wMainMenu->setVisible(false);
 			gSettings.window->setVisible(true);
@@ -75,6 +81,11 @@
 			AddChatMsg(L"Good luck!", 0, 0);
 			AddChatMsg(L"Have fun.", 0, 1);
 			wInfos->setActiveTab(2);
+			tabChatInput->setText(L"Testing local notes");
+			SendJoyChat(tabChatInput);
+			if(wcslen(tabChatInput->getText()) || lstChat->getItemCount() < 3)
+				std::_Exit(10);
+			tabChatInput->setText(L"Type here");
 			stage = 12;
 			next = ms + 220;
 			break;

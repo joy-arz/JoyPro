@@ -1822,6 +1822,10 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event, bool& stopPropagation)
 				mainGame->maintenance.startCheck(false);
 				return true;
 			}
+			if(event.GUIEvent.Caller == mainGame->tabChatSend) {
+				mainGame->SendJoyChat(mainGame->tabChatInput);
+				return true;
+			}
 			if(event.GUIEvent.Caller == mainGame->joy.deckFolder || event.GUIEvent.Caller == mainGame->joy.settingsFolder) {
 				mainGame->OpenJoyDeckFolder();
 				return true;
@@ -1869,7 +1873,7 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event, bool& stopPropagation)
 				auto lstsSize = mainGame->Resize(10, 10, mainGame->infosExpanded ? 1012 : 290, 0);
 				lstsSize.LowerRightCorner.Y = mainGame->ResizeY(300 - mainGame->Scale(7)) - mainGame->Scale(10);
 				mainGame->lstLog->setRelativePosition(lstsSize);
-				mainGame->lstChat->setRelativePosition(lstsSize);
+				mainGame->LayoutJoyChat();
 				return true;
 			}
 			case BUTTON_REPO_CHANGELOG:	{
@@ -2090,15 +2094,7 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event, bool& stopPropagation)
 		case irr::gui::EGET_EDITBOX_ENTER: {
 			switch(id) {
 			case EDITBOX_CHAT: {
-				if(mainGame->dInfo.isReplay)
-					break;
-				const wchar_t* input = mainGame->ebChatInput->getText();
-				if(input[0]) {
-					uint16_t msgbuf[256];
-					int len = BufferIO::EncodeUTF16(input, msgbuf, 256);
-					DuelClient::SendBufferToServer(CTOS_CHAT, msgbuf, len * sizeof(uint16_t));
-					mainGame->ebChatInput->setText(L"");
-				}
+				mainGame->SendJoyChat(static_cast<irr::gui::IGUIEditBox*>(event.GUIEvent.Caller));
 				return true;
 			}
 			}

@@ -3,6 +3,7 @@
 // For conditions of distribution and use, see copyright notice in irrlicht.h
 
 #include "CGUICustomMenu.h"
+#include "../compiler_features.h"
 #ifdef _IRR_COMPILE_WITH_GUI_
 
 #include <IGUISkin.h>
@@ -202,6 +203,10 @@ void CGUICustomMenu::recalculateSize() {
 	//if (skin && height < skin->getSize ( EGDS_MENU_HEIGHT ))
 	//	height = skin->getSize(EGDS_MENU_HEIGHT);
 	s32 width = rect.UpperLeftCorner.X;
+#if EDOPRO_MACOS
+	if(Parent == Environment->getRootGUIElement())
+		width += 86; // Leave the window controls clear of the first menu item.
+#endif
 	s32 i;
 
 	for(i = 0; i < (s32)Items.size(); ++i) {

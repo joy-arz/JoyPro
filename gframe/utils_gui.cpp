@@ -174,6 +174,19 @@ std::shared_ptr<irr::IrrlichtDevice> GUIUtils::CreateDevice(GameConfig* configs)
 #endif
 #endif
 #if EDOPRO_WINDOWS
+	// Load DWM dynamically so older systems keep their native frame.
+	if(auto module = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+		using SetAttribute = HRESULT (WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+		auto setAttribute = reinterpret_cast<SetAttribute>(GetProcAddress(module, "DwmSetWindowAttribute"));
+		if(auto hwnd = GetWindowHandle(driver); hwnd && setAttribute) {
+			const BOOL dark = TRUE;
+			if(FAILED(setAttribute(hwnd, 20, &dark, sizeof(dark))))
+				setAttribute(hwnd, 19, &dark, sizeof(dark));
+			const COLORREF caption = RGB(24, 25, 29);
+			setAttribute(hwnd, 35, &caption, sizeof(caption));
+		}
+		FreeLibrary(module);
+	}
 	if(gGameConfig->windowStruct.size()) {
 		auto winstruct = base64_decode(gGameConfig->windowStruct);
 		if(winstruct.size() == sizeof(WINDOWPLACEMENT)) {
@@ -186,6 +199,7 @@ std::shared_ptr<irr::IrrlichtDevice> GUIUtils::CreateDevice(GameConfig* configs)
 		}
 	}
 #elif EDOPRO_MACOS
+	porting::configureTitleBar(driver->getExposedVideoData().OpenGLOSX.Window);
 	if(gGameConfig->windowStruct.size())
 		porting::setWindowRect(driver->getExposedVideoData().OpenGLOSX.Window, gGameConfig->windowStruct.data());
 #endif

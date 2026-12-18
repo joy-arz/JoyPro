@@ -12,6 +12,52 @@ permissions:
 concurrency: joypro-release
 
 jobs:
+  linux:
+    if: github.repository == 'joy-arz/JoyPro' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      JOBS: "3"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Provision Linux x86-64, X11 and Mesa
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y 7zip xvfb xauth libgl1-mesa-dri libglx-mesa0 libxrandr2 libxxf86vm1 libxi6 libxcursor1 libasound2t64
+          bash tools/joypro-ci.sh
+      - name: Compile Linux client
+        run: |
+          bash tools/joypro-build.sh linux
+          file bin/x64/release/ygoprodll
+          ldd bin/x64/release/ygoprodll
+      - name: Exercise Linux puzzle, chat and replay
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' python3 tools/joypro-smoke.py
+      - name: Verify Linux package and updater
+        run: |
+          python3 tools/joypro-release.py
+          g++ -std=c++17 -Igframe tools/joypro-update-test.cpp -o build-local/update-test
+          build-local/update-test "$(mktemp -d)" build-local/release/JoyPro-Linux-x86_64.jpu
+          cd build-local/release
+          sha256sum JoyPro-Linux* > linux.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: build-local/release/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-native-captures
+          path: |
+            build-local/smoke-*/*.png
+            build-local/smoke-*/error.log
+          retention-days: 7
+
   build:
     if: github.repository == 'joy-arz/JoyPro' && github.ref == 'refs/heads/master'
     runs-on: macos-26
@@ -41,11 +87,11 @@ jobs:
           build-local/library-test "$(mktemp -d)"
           clang++ -std=c++17 -Igframe tools/joypro-update-test.cpp -o build-local/update-test
           build-local/update-test "$(mktemp -d)"
-      - name: Build Apple Silicon and exercise puzzle and replay
+      - name: Build Apple Silicon
         run: |
           bash tools/joypro-build.sh mac
           bash tools/joypro-stage.sh mac
-          python3 tools/joypro-smoke.py
+          codesign --verify --deep --strict bin/JoyPro-mac/JoyPro.app
       - name: Build Windows client and standalone test harness
         run: |
           bash tools/joypro-build.sh windows
@@ -71,15 +117,20 @@ jobs:
             tools/joypro-smoke.lua
           if-no-files-found: error
           retention-days: 1
+      - name: Exercise Mac puzzle, chat and replay with software OpenGL
+        run: python3 tools/joypro-smoke.py --software-gl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: mac-native-captures
-          path: build-local/smoke-*/*.png
+          path: |
+            build-local/smoke-*/*.png
+            build-local/smoke-*/error.log
           retention-days: 7
 
   windows-test:
     needs: build
+    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -113,7 +164,7 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: [build, windows-test]
+    needs: [build, windows-test, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -121,14 +172,18 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: release-files
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-release
       - name: Publish tested builds
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
+          cat linux.sha256 >> SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "JoyPro $TAG — Tournament Desk & Arcane Arena" --prerelease \
-            --notes "Unofficial native EDOPro fork. Extract the entire ZIP into a writable folder. First launch needs internet for Project Ignis data; wait for Repositories to finish. Use Settings / Profile → EDOPro files for decks and cached pictures. No card art, WindBot or official private image endpoint included. macOS arm64 is ad-hoc signed, not notarized. Windows x86 uses OpenGL. Early build: the normal summon effect is implemented, not the full browser effects study. Corresponding source, including submodules, is in JoyPro-source.tar.gz. AGPL-3.0-or-later." \
-            JoyPro-macOS-arm64.zip JoyPro-Windows-x86.zip JoyPro-source.tar.gz SHA256SUMS.txt \
-            JoyPro-macOS-arm64.jpu JoyPro-Windows-x86.jpu
+            --notes "Unofficial native EDOPro fork. Extract the whole ZIP into a writable folder. First launch needs internet for Project Ignis data; wait for Repositories. Missing pictures download on demand. Use Settings / Profile → EDOPro files for decks and preloading. No card art or WindBot bundled. Mac arm64 is ad-hoc signed, not notarized. Windows x86 uses OpenGL. Linux x86-64 targets Ubuntu 24.04 with X11 or XWayland. JPU files are for the in-app updater. Corresponding source, including submodules, is in JoyPro-source.tar.gz. AGPL-3.0-or-later." \
+            JoyPro-macOS-arm64.zip JoyPro-Windows-x86.zip JoyPro-Linux-x86_64.zip JoyPro-source.tar.gz SHA256SUMS.txt \
+            JoyPro-macOS-arm64.jpu JoyPro-Windows-x86.jpu JoyPro-Linux-x86_64.jpu

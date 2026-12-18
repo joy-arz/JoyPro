@@ -477,6 +477,9 @@ struct game_field_elements {
 	irr::gui::IGUIWindow* wChat;
 	irr::gui::IGUIListBox* lstChatLog;
 	irr::gui::IGUIEditBox* ebChatInput;
+	irr::gui::IGUIEditBox* tabChatInput{};
+	irr::gui::IGUIButton* tabChatSend{};
+	irr::gui::IGUIStaticText* tabChatMode{};
 	//phase button
 	irr::gui::IGUIStaticText* wPhase;
 	irr::gui::IGUIButton* btnDP;
@@ -541,6 +544,12 @@ public:
 	void UpdateJoyTheme();
 	void DrawJoyHome(bool resized);
 	void RefreshJoyHistory();
+	void LayoutJoyChat();
+	void SendJoyChat(irr::gui::IGUIEditBox* input);
+	bool HasRoomChat() const;
+	void DrawJoyEvents();
+	void JoyEvent(std::wstring label, int side = -1);
+	bool JoyFullMotion() const;
 	void ConfigureJoyLibrary(bool copyDecks);
 	void OpenJoyDeckFolder();
 	joypro::Maintenance maintenance;
@@ -566,6 +575,14 @@ public:
 			uint8_t player{};
 			uint8_t sequence{};
 			uint32_t remainingMs{};
+			const wchar_t* summonLabel{L"SUMMON"};
+			struct Notice {
+				std::wstring label;
+				uint32_t time{};
+			} notices[3];
+			irr::core::vector3df from{}, to{};
+			uint32_t attackMs{};
+			bool incoming{};
 		} duel;
 	} joy{};
 	void DrawStatus(ClientCard* pcard);
@@ -708,17 +725,7 @@ public:
 	uint32_t showcardcode;
 	float showcarddif;
 	float showcardp;
-	bool is_attacking;
-	float attack_sv;
-	irr::core::vector3df atk_r;
-	irr::core::vector3df atk_t;
-	float atkdy;
-	int lpframe;
-	float lpd;
-	int lpplayer;
-	int lpccolor;
-	int lpcalpha;
-	std::wstring lpcstring;
+	float atkdy{};
 	bool always_chain;
 	bool ignore_chain;
 	bool chain_when_avail;

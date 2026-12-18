@@ -6,14 +6,23 @@ the app nor the executable loads its HTML, CSS, JS or screenshots.
 
 ## Downloads and first launch
 
-Extract the entire macOS arm64 or Windows x86 ZIP from
+Extract the entire macOS arm64, Windows x86 or Linux x86-64 ZIP from
 [Releases](https://github.com/joy-arz/JoyPro/releases) into a new writable
 folder. Keep the executable in place. The Mac app is ad-hoc signed, not
 notarized. Windows builds are unsigned. The first launch requires internet:
 the existing EDOPro updater fetches BabelCDB, the matching Project Ignis
 Delta feed, LFLists and Puzzles. Wait for Repositories to finish and restart
-if needed. These data updates are separate from JoyPro client updates. This early release
-has a custom normal summon marker, not every effect from the design study.
+if needed. These data updates are separate from JoyPro client updates.
+
+**Chat:** use the input at the bottom of the Chat tab and press Enter or
+Send in an online room. In solo mode, replays and the deck editor the same
+control is labeled Note: it only adds a local note to the current chat log.
+
+**Effects:** turn and phase changes, summons, attack paths, damage, recovery,
+costs, chain activity, negation and field departures have dedicated HUD cues.
+The special summon marker does not guess a summoning method from a card's
+type. Some upstream presentation remains, including card movement, reveal
+sequences, duel results, dice, coin and rock-paper-scissors.
 
 ## Use your EDOPro decks and pictures
 
@@ -27,24 +36,23 @@ This opens JoyPro's active deck directory, not the external import path.
    `deck` folder. Existing names are skipped. Reopen Decks to refresh.
    Alternatively, copy a `.ydk` into `deck` yourself or drop it on the menu.
    Custom cards still need their own compatible database and scripts.
-3. **Save picture sources**, quit normally and reopen JoyPro. The native
+3. **Save settings**, quit normally and reopen JoyPro. The native
    loader reads `pics/<card-id>.png` or `.jpg` directly from the selected
    folder when a local image isn't present. It never writes into EDOPro.
-4. For missing images you can supply an authorized HTTPS URL template
-   such as `https://example.org/pics/{}.jpg` (illustrative, not a provider).
-   Requests include card IDs; use only a trusted provider. Downloads are
-   cached under JoyPro's `pics/`. Use no credentials. EDOPro's private
-   default picture endpoint is not included. Blank both fields and save
-   to disconnect these sources. No profile, deck or picture is published.
+4. The folder is optional. Missing pictures are fetched by card ID from
+   `https://pics.projectignis.org:2096/pics/{}.jpg` and cached in JoyPro's
+   `pics/`. This is the [public EDOPro packaging default](https://github.com/NixOS/nixpkgs/blob/master/pkgs/by-name/ed/edopro/package.nix).
+   No URL entry is required. Turn automatic fetching off in EDOPro files
+   and restart for local-only card lookup. A saved `joyPictureURL` override
+   in `config/system.conf` takes precedence for both download paths.
 
 ### Download art
 
 In **EDOPro files**, use **Download art** to scan all IDs in the loaded
 databases. Linked EDOPro images and local files count as available; they
-aren't duplicated or uploaded. For missing IDs the button uses the HTTPS
-template in this panel, not a private server or an unapproved third-party
-mirror. Use only a provider that permits bulk downloads. With no URL, it
-reports missing images instead of sending any requests. The job runs in
+aren't duplicated or uploaded. For missing IDs the button uses the same
+source as on-demand loading. The `-r` read-only mode tests the cache without
+making requests. The job runs in
 the background, supports cancellation, skips existing pictures on retry
 and stops on authentication errors, server rate limits or repeated errors.
 It can use several GB. The card database includes unofficial cards, tokens,
@@ -67,7 +75,7 @@ Only the app/executable and `textures/joypro` are replaced. Keep custom artwork
 in `pics/`. The prior version is kept as `.joypro-previous/client` and
 `.joypro-previous/art` for manual restoration. If necessary, close JoyPro,
 move the new client and `textures/joypro` aside, then copy `client` back under
-the original name (`JoyPro.app` or `JoyPro.exe`) and `art` to `textures/joypro`.
+the original name (`JoyPro.app`, `JoyPro.exe` or `JoyPro`) and `art` to `textures/joypro`.
 Full ZIPs are for first installs, `.jpu` files for the updater. Release maintainers
 must bump `JOYPRO_VERSION` in `gframe/joy_maintenance.cpp` to the new tag.
 
@@ -79,6 +87,8 @@ must bump `JOYPRO_VERSION` in `gframe/joy_maintenance.cpp` to the new tag.
 - Windows: copy **all** of `bin/JoyPro-windows` to a user-writable directory,
   including the update repositories, and start `JoyPro.exe`. This is a
   cross-compiled x86 OpenGL build. See the release workflow for test results.
+- Linux: target Ubuntu 24.04 x86-64, with OpenGL and X11 or XWayland.
+  In the extracted folder, run `chmod +x JoyPro` if necessary and `./JoyPro`.
 - Keep each executable beside its own `config`, `fonts`, `textures`, `script`,
   `expansions`, `repositories` and `puzzles` directories. Never use your
   other EDOPro installation or a working Git checkout as a data directory.
@@ -94,7 +104,14 @@ must bump `JOYPRO_VERSION` in `gframe/joy_maintenance.cpp` to the new tag.
 - The standalone Go downloader and WindBot are not included. Missing WindBot
   config can produce a log entry. This does not prevent puzzle play.
 
-## Rebuild on the development Mac
+## Rebuild
+
+For Linux, use Ubuntu 24.04 on x86-64 with g++, make, git, curl, 7zip, Xvfb,
+xauth and Mesa. In a clean recursive checkout use `bash tools/joypro-ci.sh`,
+`bash tools/joypro-build.sh linux`, `xvfb-run -a python3 tools/joypro-smoke.py`
+and `python3 tools/joypro-release.py`. The ZIP is under `build-local/release`.
+
+### Apple Silicon and Windows
 
 `git submodule update --init --recursive` pins the client's Irrlicht,
 ocgcore and Lua sources. Premake produces the `ygoprodll` target with the

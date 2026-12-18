@@ -32,6 +32,9 @@ namespace fs = std::filesystem;
 #ifdef _WIN32
 inline constexpr auto appName = "JoyPro.exe";
 inline constexpr auto packageName = "JoyPro-Windows-x86.jpu";
+#elif defined(__linux__)
+inline constexpr auto appName = "JoyPro";
+inline constexpr auto packageName = "JoyPro-Linux-x86_64.jpu";
 #else
 inline constexpr auto appName = "JoyPro.app";
 inline constexpr auto packageName = "JoyPro-macOS-arm64.jpu";
@@ -52,8 +55,8 @@ inline bool unpack(const Bytes& data, const fs::path& out) {
 	if(line() != "JPU1")
 		return false;
 	std::set<std::string> required{
-#ifdef _WIN32
-		"JoyPro.exe",
+#if defined(_WIN32) || defined(__linux__)
+		appName,
 #else
 		"JoyPro.app/Contents/MacOS/JoyPro", "JoyPro.app/Contents/Info.plist",
 		"JoyPro.app/Contents/Resources/joypro.icns", "JoyPro.app/Contents/_CodeSignature/CodeResources",
@@ -93,7 +96,9 @@ inline bool unpack(const Bytes& data, const fs::path& out) {
 	}
 	if(!required.empty())
 		return false;
-#ifndef _WIN32
+#ifdef __linux__
+	fs::permissions(out / appName, fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec, fs::perm_options::add);
+#elif !defined(_WIN32)
 	fs::permissions(out / "JoyPro.app/Contents/MacOS/JoyPro", fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec, fs::perm_options::add);
 #endif
 	return true;
