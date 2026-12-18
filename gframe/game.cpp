@@ -6,6 +6,7 @@
 #include "repo_manager.h"
 #include "image_downloader.h"
 #include "joy_library.h"
+#include "cli_args.h"
 #include "config.h"
 #include "game.h"
 #include "server_lobby.h"
@@ -172,7 +173,7 @@ void Game::Initialize() {
 	RefreshAiDecks();
 	if(!discord.Initialize())
 		gGameConfig->discordIntegration = false;
-	if(gGameConfig->discordIntegration)
+	if(gGameConfig->discordIntegration && !cli_args[REPOS_READ_ONLY].enabled)
 		discord.UpdatePresence(DiscordWrapper::INITIALIZE);
 	PopulateResourcesDirectories();
 	env = device->getGUIEnvironment();
@@ -1995,8 +1996,8 @@ void Game::PopulateSettingsWindow() {
 			IncrementXorY();
 		}
 #ifdef DISCORD_APP_ID
-		gSettings.chkDiscordIntegration = env->addCheckBox(gGameConfig->discordIntegration, GetNextRect(), sPanel, CHECKBOX_DISCORD_INTEGRATION, gDataManager->GetSysString(2078).data());
-		defaultStrings.emplace_back(gSettings.chkDiscordIntegration, 2078);
+		gSettings.chkDiscordIntegration = env->addCheckBox(gGameConfig->discordIntegration, GetNextRect(), sPanel, CHECKBOX_DISCORD_INTEGRATION, L"Discord invites / EDOPro presence");
+		gSettings.chkDiscordIntegration->setToolTipText(L"For server rooms, not LAN. Anyone with an invite can join a password-protected room.");
 		gSettings.chkDiscordIntegration->setEnabled(discord.IsInitialized());
 #endif
 		gSettings.chkLogDownloadErrors = env->addCheckBox(gGameConfig->logDownloadErrors, GetNextRect(), sPanel, CHECKBOX_LOG_DOWNLOAD_ERRORS, gDataManager->GetSysString(12100).data());

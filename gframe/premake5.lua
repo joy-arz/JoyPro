@@ -173,7 +173,7 @@ local ygopro_config=function(static_core)
 
 	filter { "system:windows", "action:not vs*" }
 		if _OPTIONS["discord"] then
-			links "discord-rpc"
+			links { "discord-rpc", "psapi" }
 		end
 		links { "sqlite3", "event", "git2", "ssh2" }
 

@@ -27,6 +27,10 @@ fetch "$cache/installed_x86-windows-mingw-static.zip" win.zip \
   ef71a240c89a2f5d12dea4e1671ae619c830b9a460fa22b24638160afc9e97c2
 fetch https://raw.githubusercontent.com/fmtlib/fmt/12.1.0/src/format.cc format.cc \
   f349197184b097403798c08b1758f4f7405916157cc7bcd070ea331f9f6604d5
+curl -fsSL --retry 4 https://codeload.github.com/edo9300/discord-rpc/tar.gz/eeedcfced6751b4025100bbc89808f2987d48934 -o discord-src.tar.gz
+echo '253094644a31dd9253b155f96408cd1e7adbb502ab5382cce2acf52b70bcdbe72a8915a658f3d39f5d0a7e4c4120f6fb2939b1f334ed1597ff0044c0654a1bbb  discord-src.tar.gz' | shasum -a 512 -c -
+mkdir discord-src
+tar xf discord-src.tar.gz --strip-components=1 -C discord-src
 unzip -q win.zip -d win
 7zz x mac.7z -ovcpkg '-xr!tools'
 fi

@@ -12,6 +12,12 @@ art is included. Missing images download automatically from Project Ignis.
 Use Settings / Profile → EDOPro files to preload art or link an existing
 picture folder. Report fork-specific issues here, not to Project Ignis.
 
+**Discord:** use the desktop client with activity sharing enabled. Host a
+server room (not LAN), then choose **+ → Invite to Play** in Discord. The
+activity uses EDOPro's public invite identity and identifies JoyPro in the
+status. Open JoyPro before accepting; it does not take over the EDOPro URL
+handler. Only share invitations with intended players, including for locked rooms.
+
 ## Upstream: [Project Ignis](https://github.com/ProjectIgnis) EDOPro
 
 The bleeding-edge automatic duel simulator, a fork of the [YGOPro client](https://github.com/Fluorohydride/ygopro).

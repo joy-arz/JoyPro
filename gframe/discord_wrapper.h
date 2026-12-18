@@ -38,7 +38,6 @@ private:
 	bool running{ false };
 	bool initialized{ false };
 	bool connected{ false };
-	char secret_buf[128];
 	PresenceType presence{ CLEAR };
 	static void Connect();
 	static void Disconnect();

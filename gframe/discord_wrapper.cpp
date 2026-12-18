@@ -8,7 +8,6 @@
 #include <IGUIStaticText.h>
 #include <IGUITabControl.h>
 #include <IGUIWindow.h>
-#include <discord_register.h>
 #include <discord_rpc.h>
 #include "game.h"
 #include "duelclient.h"
@@ -16,35 +15,14 @@
 #include "config.h"
 #include "server_lobby.h"
 #include "fmt.h"
-#if EDOPRO_MACOS
-extern "C" void RegisterURL(const char* applicationId);
-#endif
 #endif
 #include "text_types.h"
 #include "discord_wrapper.h"
 
-#ifdef DISCORD_APP_ID
-#if EDOPRO_WINDOWS
-#define formatstr EPRO_TEXT("\"{0}\" -C \"{1}\" -D")
-//The registry entry on windows seems to need the path with \ as separator rather than /
-epro::path_string Unescape(epro::path_string path) {
-	std::replace(path.begin(), path.end(), EPRO_TEXT('/'), EPRO_TEXT('\\'));
-	return path;
-}
-#elif EDOPRO_LINUX
-#define formatstr R"(bash -c "\\"{0}\\" -C \\"{1}\\" -D")"
-#define Unescape(x) x
-#endif
-#endif //DISCORD_APP_ID
-
 bool DiscordWrapper::Initialize() {
 #ifdef DISCORD_APP_ID
-#if EDOPRO_WINDOWS || EDOPRO_LINUX
-	epro::path_string param = epro::format(formatstr, Unescape(ygo::Utils::GetExePath()), ygo::Utils::GetWorkingDirectory());
-	Discord_Register(DISCORD_APP_ID, ygo::Utils::ToUTF8IfNeeded(param).data());
-#elif EDOPRO_MACOS
-	RegisterURL(DISCORD_APP_ID);
-#endif //EDOPRO_WINDOWS
+	// Use EDOPro's public RPC ID only while JoyPro is running. Do not
+	// reassign the installed client's URL handler, registry or .desktop file.
 	return (initialized = true);
 #else
 	return false;
@@ -53,21 +31,6 @@ bool DiscordWrapper::Initialize() {
 
 void DiscordWrapper::UpdatePresence([[maybe_unused]] PresenceType type) {
 #ifdef DISCORD_APP_ID
-	auto CreateSecret = [&secret_buf=secret_buf](bool update) {
-		if(update) {
-			auto& secret = ygo::mainGame->dInfo.secret;
-			//Since with ipv6 addresses we need as much space as possible in the secret string as it's only 128 bytes
-			//use single letter json fields:
-			// i->id
-			// a->address
-			// p->port
-			// s->password
-			auto ret = epro::format_to_n(secret_buf, sizeof(secret_buf) - 1, R"({{"i":{},"a":"{}","p":{},"s":"{}"}})",
-							 secret.game_id, secret.host.address, secret.host.port, BufferIO::EncodeUTF8(secret.pass));
-			*ret.out = '\0';
-		}
-		return secret_buf;
-	};
 	if(type == INITIALIZE && !running) {
 		Connect();
 		running = true;
@@ -80,12 +43,18 @@ void DiscordWrapper::UpdatePresence([[maybe_unused]] PresenceType type) {
 		}
 		Disconnect();
 		running = false;
+		connected = false;
+		presence = CLEAR;
+		previous_gameid = 0;
 		return;
 	}
 	if(!running)
 		return;
-	if(presence == type)
+	// Hosting can be announced before STOC_CREATE_GAME supplies a room ID.
+	const auto gameid = ygo::mainGame->dInfo.secret.game_id;
+	if(presence == type && previous_gameid == gameid)
 		return;
+	previous_gameid = gameid;
 	presence = type;
 	if(type == CLEAR) {
 		Discord_ClearPresence();
@@ -94,6 +63,7 @@ void DiscordWrapper::UpdatePresence([[maybe_unused]] PresenceType type) {
 	DiscordRichPresence discordPresence{};
 	std::string presenceState;
 	std::string partyid;
+	std::string invite;
 	switch(presence) {
 		case MENU: {
 			discordPresence.details = "In menu";
@@ -121,10 +91,14 @@ void DiscordWrapper::UpdatePresence([[maybe_unused]] PresenceType type) {
 			if(ygo::mainGame->dInfo.best_of) {
 				presenceState += epro::format(" (best of {})", ygo::mainGame->dInfo.best_of);
 			}
-			if(ygo::mainGame->dInfo.secret.game_id) {
-				partyid = epro::format("{}{}", ygo::mainGame->dInfo.secret.game_id, ygo::mainGame->dInfo.secret.host.address);
-				discordPresence.joinSecret = CreateSecret(previous_gameid != ygo::mainGame->dInfo.secret.game_id);
-				previous_gameid = ygo::mainGame->dInfo.secret.game_id;
+			if(gameid && !ygo::DuelClient::is_local_host) {
+				const auto& room = ygo::mainGame->dInfo.secret;
+				const auto address = epro::format("{}", room.host.address);
+				partyid = epro::format("{}{}", gameid, address);
+				invite = nlohmann::json{{"i", gameid}, {"a", address}, {"p", room.host.port},
+					{"s", BufferIO::EncodeUTF8(room.pass)}}.dump();
+				if(invite.size() < 128)
+					discordPresence.joinSecret = invite.c_str();
 			}
 			break;
 		}
@@ -149,9 +123,11 @@ void DiscordWrapper::UpdatePresence([[maybe_unused]] PresenceType type) {
 		default:
 			break;
 	}
-	discordPresence.state = presenceState.data();
-	discordPresence.startTimestamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+	presenceState = presenceState.empty() ? "JoyPro" : "JoyPro | " + presenceState;
+	discordPresence.state = presenceState.c_str();
+	discordPresence.startTimestamp = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 	discordPresence.largeImageKey = "game-icon";
+	discordPresence.largeImageText = "JoyPro / EDOPro";
 	discordPresence.partyId = partyid.data();
 	Discord_UpdatePresence(&discordPresence);
 #endif
@@ -159,7 +135,8 @@ void DiscordWrapper::UpdatePresence([[maybe_unused]] PresenceType type) {
 
 void DiscordWrapper::Check() {
 #ifdef DISCORD_APP_ID
-	Discord_RunCallbacks();
+	if(running)
+		Discord_RunCallbacks();
 #endif
 }
 
@@ -173,10 +150,6 @@ void DiscordWrapper::Disconnect() {
 #ifdef DISCORD_APP_ID
 struct DiscordCallbacks {
 	static void OnReady(const DiscordUser* connectedUser, void* payload) {
-		epro::print("Discord: Connected to user {}#{} - {}\n",
-				   connectedUser->username,
-				   connectedUser->discriminator,
-				   connectedUser->userId);
 		static_cast<ygo::Game*>(payload)->discord.connected = true;
 	}
 
@@ -189,11 +162,11 @@ struct DiscordCallbacks {
 	}
 
 	static void OnJoin(const char* secret_str, void* payload) {
-		epro::print("Join: {}\n", secret_str);
+		if(!secret_str || !payload) return;
 		auto game = static_cast<ygo::Game*>(payload);
 		if((game->is_building && game->is_siding) || game->dInfo.isInDuel || game->dInfo.isInLobby || game->dInfo.isReplay || game->wHostPrepare->isVisible())
 			return;
-		auto& secret = ygo::mainGame->dInfo.secret;
+		DiscordWrapper::DiscordSecret secret{};
 		try {
 			nlohmann::json json = nlohmann::json::parse(secret_str);
 			const auto it = json.find("i");
@@ -208,10 +181,12 @@ struct DiscordCallbacks {
 				secret.host.address.setIP4(&ip);
 				secret.pass = BufferIO::DecodeUTF8(json["pass"].get_ref<const std::string&>());
 			}
-		} catch(const std::exception& e) {
-			ygo::ErrorLog("Exception occurred: {}", e.what());
+		} catch(const std::exception&) {
+			ygo::ErrorLog("Invalid Discord invite.");
 			return;
 		}
+		if(!secret.game_id || !secret.host.port) return;
+		game->dInfo.secret = secret;
 		if(!ygo::ServerLobby::IsKnownHost(secret.host)) {
 			game->needs_to_acknowledge_discord_host = true;
 			return;
@@ -220,14 +195,10 @@ struct DiscordCallbacks {
 	}
 
 	static void OnSpectate(const char* secret, void* payload) {
-		epro::print("Join Spectating: {}\n", secret);
+		(void)secret;
 	}
 
 	static void OnJoinRequest(const DiscordUser* request, void* payload) {
-		epro::print("Discord: Join Request from user {}#{} - {}\n",
-				   request->username,
-				   request->discriminator,
-				   request->userId);
 		if(ygo::mainGame->dInfo.secret.pass.empty())
 			Discord_Respond(request->userId, DISCORD_REPLY_YES);
 		else

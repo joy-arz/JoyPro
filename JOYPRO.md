@@ -18,6 +18,18 @@ if needed. These data updates are separate from JoyPro client updates.
 Send in an online room. In solo mode, replays and the deck editor the same
 control is labeled Note: it only adds a local note to the current chat log.
 
+**Discord invites:** JoyPro uses the upstream EDOPro Rich Presence protocol
+and public activity ID. Discord displays **EDOPro** and its registered icon;
+the activity state identifies JoyPro. Use desktop Discord with activity
+sharing enabled and check **Settings / Profile → System → Discord invites**.
+Keep JoyPro open, close any competing EDOPro instance, and host a server
+room (not LAN). Use Discord's **+ → Invite to Play** in a DM or channel.
+For the recipient, open JoyPro before accepting. JoyPro intentionally does
+not take over EDOPro's OS launch registration. Treat invitations as private:
+as in EDOPro, they can grant entry to locked rooms. The test harness checks
+the client-side callbacks and synthetic party data without connecting to
+Discord. Live acceptance requires a second Discord account.
+
 **Effects:** turn and phase changes, summons, attack paths, damage, recovery,
 costs, chain activity, negation and field departures have dedicated HUD cues.
 The special summon marker does not guess a summoning method from a card's
@@ -130,6 +142,10 @@ fresh Apple Silicon checkout provisions the inputs below (requires Rosetta,
 - `format.cc` from `fmtlib/fmt` tag `12.1.0`, `src/format.cc`, for the
   matching MinGW C++ exception ABI. Use Apple command-line tools and Homebrew
   `i686-w64-mingw32` (GCC 16.2.0 on this host).
+- `discord-src` from `edo9300/discord-rpc` commit
+  `eeedcfced6751b4025100bbc89808f2987d48934`, matching the upstream cache.
+  As with fmt, recompile for the host's MinGW exception ABI. See
+  `tools/joypro-ci.sh` for download and digest verification.
 - `dist`: ProjectIgnis/Distribution `54a6e2395c532648ff762540e9615319fac4f51b`
   with **only** the pinned `script` and `expansions` submodules initialized.
   Stage independent Git checkouts of ProjectIgnis/DeltaBagooska as `delta`,

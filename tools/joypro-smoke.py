@@ -39,6 +39,7 @@ if not windows:
         conf.write(f"joyLibrary = {library}\n")
         conf.write("noClientUpdates = 1\n")
 source = (root / "gframe/game.cpp").read_text()
+source = source.replace('#include "fmt.h"', '#include "fmt.h"\n#include "joypro-discord-test.inc"', 1)
 if art_test:
     source = "#define JOY_TEST_ART\n" + source
 anchor = "driver->endScene();"
@@ -46,7 +47,7 @@ assert source.count(anchor) == 1
 (work / "test.cpp").write_text(source.replace(anchor, anchor + '\n#include "joypro-smoke.inc"'))
 game = "../../../gframe/game.cpp" if windows else "../gframe/game.cpp"
 options = ["config=release_win32", "CXX=i686-w64-mingw32-g++",
-           "LDFLAGS=../../format.o -Wl,--undefined=__imp___vsnprintf -lmsvcrt-os"] if windows else ["config=release_arm64", "AR=ar"]
+           "LDFLAGS=-L../../rpc ../../format.o -Wl,--undefined=__imp___vsnprintf -lmsvcrt-os"] if windows else ["config=release_arm64", "AR=ar"]
 if linux:
     options = ["config=release_x64", "AR=gcc-ar"]
 commands = subprocess.check_output(["make", "-n", "-W", game, "-f", "ygoprodll.make",

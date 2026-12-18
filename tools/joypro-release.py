@@ -69,6 +69,7 @@ for platform, triplet in targets:
         "First launch requires Internet. Wait for all four repositories to finish before playing.\n"
         "Keep your personal decks in deck/, never under repositories/. No card artwork is bundled.\n"
         "Open Settings / Profile > EDOPro files to import decks and link your picture folder.\n"
+        "For Discord invites, run JoyPro before accepting. Discord uses EDOPro's activity identity.\n"
         f"Source and build instructions: https://github.com/joy-arz/JoyPro/tree/{sha}\n"
         "Download the matching JoyPro-source.tar.gz from the same GitHub release.\n")
     with zipfile.ZipFile(release / f"{folder}.zip", "w", zipfile.ZIP_DEFLATED) as z:

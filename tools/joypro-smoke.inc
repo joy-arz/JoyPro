@@ -25,6 +25,7 @@
 			fprintf(stderr, "Project Ignis on-demand image rendered successfully\n");
 			std::_Exit(0);
 #endif
+			TestDiscord(*this);
 			snap("home.png");
 			wMainMenu->setVisible(false);
 			gSettings.window->setVisible(true);
