@@ -166,6 +166,23 @@ puzzle requests a normal summon, ends the turn, saves an actual `.yrpX`,
 reopens the replay, and checks for the marked zone in both runs. Test input
 and screenshot capture are not compiled into the packaged programs.
 
+### Hosted Mac capacity fallback
+
+If a hosted Mac is unavailable, a maintainer can build the Mac client from
+a clean source export under `build-local/` with the same submodules and
+dependencies. Set `MACOSX_DEPLOYMENT_TARGET=13.0`, strip local debug paths
+before signing, run the native smoke test to `test.log` and stage the app
+there. Build Windows and its test harness in the main checkout. With a clean
+Git index, set `JOYPRO_MAC_BUILD` to the Mac export and run
+`python3 tools/joypro-release.py --stage-inputs`. This verifies the app,
+replay test report, update package, versions and absence of home-directory
+paths. Upload the generated CI tarball to a **separate, unpublished draft**.
+Pass its numeric asset ID and the printed SHA-256 as `staged_asset` and
+`staged_sha256` to the normal release workflow at the same commit. Actions
+verifies the digest, revision and version, runs the Windows tests and a
+fresh Linux build and test, and publishes only the listed release artifacts.
+Delete the temporary draft after the run. Do not publish the CI tarball.
+
 The release workflow verifies the downloaded dependencies and runs the
 test harness on both platforms before publishing. Release ZIPs come from a
 fresh workspace, not a working install. They omit the upstream app icon,

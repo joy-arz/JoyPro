@@ -6,6 +6,12 @@ on:
         description: New release tag (vX.Y.Z)
         required: true
         type: string
+      staged_asset:
+        description: Optional draft asset ID for locally built Mac/Windows inputs
+        type: string
+      staged_sha256:
+        description: SHA-256 from the local packaging command, required with staged_asset
+        type: string
 
 permissions:
   contents: read
@@ -27,7 +33,7 @@ jobs:
       - name: Provision Linux x86-64, X11 and Mesa
         run: |
           sudo apt-get update
-          sudo apt-get install -y 7zip xvfb xauth libgl1-mesa-dri libglx-mesa0 libxrandr2 libxxf86vm1 libxi6 libxcursor1 libasound2t64
+          sudo apt-get install -y 7zip xvfb xauth imagemagick libgl1-mesa-dri libglx-mesa0 libxrandr2 libxxf86vm1 libxi6 libxcursor1 libasound2t64
           bash tools/joypro-ci.sh
       - name: Compile Linux client
         run: |
@@ -35,7 +41,7 @@ jobs:
           file bin/x64/release/ygoprodll
           ldd bin/x64/release/ygoprodll
       - name: Exercise Linux puzzle, chat and replay
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' python3 tools/joypro-smoke.py
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' python3 tools/joypro-smoke.py --xvfb-capture
       - name: Verify Linux package and updater
         run: |
           python3 tools/joypro-release.py
@@ -58,8 +64,55 @@ jobs:
             build-local/smoke-*/error.log
           retention-days: 7
 
+  # Fallback for unavailable hosted arm64 Macs. Only accept a digest-pinned
+  # bundle from our own draft, built and tested at this exact commit.
+  staged:
+    if: github.repository == 'joy-arz/JoyPro' && github.ref == 'refs/heads/master' && inputs.staged_asset != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # GitHub requires push access to read unpublished assets.
+    steps:
+      - name: Fetch and verify unpublished inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ inputs.staged_asset }}
+          EXPECTED: ${{ inputs.staged_sha256 }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$ASSET" =~ ^[0-9]+$ && "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" -H 'Accept: application/octet-stream' > inputs.tar.gz
+          echo "$EXPECTED  inputs.tar.gz" | sha256sum -c -
+          python3 - <<'PY'
+          import os, tarfile
+          from pathlib import Path
+          with tarfile.open("inputs.tar.gz") as bundle:
+              for member in bundle:
+                  if not member.isfile() or member.name.startswith("/") or ".." in member.name.split("/"):
+                      raise ValueError(member.name)
+                  bundle.extract(member, filter="data")
+          assert Path("revision").read_text().strip() == os.environ["GITHUB_SHA"]
+          assert Path("version").read_text().strip() == os.environ["TAG"]
+          PY
+          cd build-local/release
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: build-local/release/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-test
+          path: |
+            build-local/smoke.exe
+            tools/joypro-smoke.lua
+          if-no-files-found: error
+          retention-days: 1
+
   build:
-    if: github.repository == 'joy-arz/JoyPro' && github.ref == 'refs/heads/master'
+    if: github.repository == 'joy-arz/JoyPro' && github.ref == 'refs/heads/master' && inputs.staged_asset == ''
     runs-on: macos-26
     timeout-minutes: 55
     env:
@@ -129,8 +182,8 @@ jobs:
           retention-days: 7
 
   windows-test:
-    needs: build
-    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
+    needs: [build, staged]
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.staged.result == 'success') }}
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -164,7 +217,8 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: [build, windows-test, linux]
+    needs: [build, staged, windows-test, linux]
+    if: ${{ !cancelled() && needs.windows-test.result == 'success' && needs.linux.result == 'success' && (needs.build.result == 'success' || needs.staged.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

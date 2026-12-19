@@ -7,14 +7,30 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
-release = root / "build-local/release"
+local = "--stage-inputs" in sys.argv
+scratch = tempfile.TemporaryDirectory(dir=root / "build-local") if local else None
+output = Path(scratch.name) if local else root / "build-local"
+release = output / "release"
 release.mkdir()
 dist = root / "build-local/dist"
 sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+if local:
+    if sys.platform != "darwin" or subprocess.check_output(["git", "status", "--porcelain", "-uno"]):
+        raise RuntimeError("Stage from a clean Mac checkout only")
+    for checkout in (dist, dist / "script", dist / "expansions"):
+        if subprocess.check_output(["git", "-C", checkout, "status", "--porcelain"]):
+            raise RuntimeError(f"Unexpected files in {checkout}")
+    mac_build = Path(os.environ["JOYPRO_MAC_BUILD"]).resolve()
+    if not mac_build.is_relative_to(root / "build-local"):
+        raise ValueError("Use a fresh isolated release build, not the installed app")
+    mac_log = (mac_build / "test.log").read_text()
+    if "Replay end: live=1 replay=1" not in mac_log or "Discord RPC fixture:" not in mac_log:
+        raise RuntimeError("Mac fixture did not pass")
 
 def tree(src, dest, *exclude):
     shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".git*", ".DS_Store", *exclude))
@@ -24,16 +40,21 @@ targets = [("linux", "vcpkg/installed/x64-linux")] if linux else [
     ("mac", "vcpkg/installed/arm64-osx"), ("windows", "win/installed/x86-mingw-static")]
 for platform, triplet in targets:
     folder = {"mac":"JoyPro-macOS-arm64","windows":"JoyPro-Windows-x86","linux":"JoyPro-Linux-x86_64"}[platform]
-    out = root / "build-local" / folder
+    out = output / folder
     out.mkdir()
     if platform == "mac":
-        tree("bin/JoyPro-mac/JoyPro.app", out / "JoyPro.app")
+        app = (mac_build if local else root) / "bin/JoyPro-mac/JoyPro.app"
+        tree(app, out / "JoyPro.app")
         subprocess.run(["codesign", "--verify", "--deep", "--strict", out / "JoyPro.app"], check=True)
     elif linux:
         subprocess.run(["strip", "-o", out / "JoyPro", "bin/x64/release/ygoprodll"], check=True)
         (out / "JoyPro").chmod(0o755)
     else:
-        shutil.copy("bin/JoyPro-windows/JoyPro.exe", out)
+        if local:
+            subprocess.run(["i686-w64-mingw32-strip", "-o", out / "JoyPro.exe",
+                            "build-local/win-src/bin/release/ygoprodll.exe"], check=True)
+        else:
+            shutil.copy("bin/JoyPro-windows/JoyPro.exe", out)
     # Do not publish personal preferences, update checkouts, pictures, BGM,
     # third-party skins, official icons, cached binaries or replay files.
     for sub in ("config", "fonts", "deck", "script"):
@@ -109,3 +130,27 @@ with (release / "SHA256SUMS.txt").open("w") as sums:
     for path in sorted(release.iterdir()):
         if path.name != "SHA256SUMS.txt":
             sums.write(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n")
+
+if local:
+    import re
+    version = re.search(r'^#define JOYPRO_VERSION "(v[\d.]+)"$', Path("gframe/joy_maintenance.cpp").read_text(), re.M)[1]
+    for binary in (output / "JoyPro-macOS-arm64/JoyPro.app/Contents/MacOS/JoyPro",
+                   output / "JoyPro-Windows-x86/JoyPro.exe", root / "build-local/smoke.exe"):
+        data = binary.read_bytes()
+        if version.encode() not in data or str(Path.home()).encode() in data:
+            raise RuntimeError(f"Wrong version or local path in {binary.name}")
+    with tempfile.TemporaryDirectory(dir=output) as fixture:
+        subprocess.run(["build-local/update-test", fixture, release / "JoyPro-macOS-arm64.jpu"], check=True)
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", Path(fixture) / "JoyPro.app"], check=True)
+    for name, value in (("revision", sha), ("version", version)):
+        (output / name).write_text(value)
+    staged = root / "build-local" / f"ci-{sha[:12]}.tar.gz"
+    with tarfile.open(staged, "x:gz") as bundle:
+        for name in ("revision", "version"):
+            bundle.add(output / name, arcname=name)
+        for file in sorted(release.iterdir()):
+            bundle.add(file, arcname=f"build-local/release/{file.name}")
+        for name in ("build-local/smoke.exe", "tools/joypro-smoke.lua"):
+            bundle.add(name, arcname=name)
+    print(staged.name, hashlib.sha256(staged.read_bytes()).hexdigest())
+    scratch.cleanup()

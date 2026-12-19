@@ -87,8 +87,33 @@ if windows:
     subprocess.run(["i686-w64-mingw32-strip", exe], check=True)
 else:
     try:
-        subprocess.run([exe, "-C", str(work), "-m"] + ([] if art_test else ["-r"]),
-                       cwd=work, timeout=90, check=True)
+        launch = [exe, "-C", str(work), "-m"] + ([] if art_test else ["-r"])
+        if "--xvfb-capture" in sys.argv:
+            # Mesa's GL_FRONT can read as a solid color under Xvfb. Capture
+            # the dedicated CI virtual display, never a local user's desktop.
+            assert linux and os.environ.get("GITHUB_ACTIONS") == "true"
+            import threading
+            with subprocess.Popen(launch, cwd=work, stderr=subprocess.PIPE, text=True) as proc:
+                timeout = threading.Timer(90, proc.kill)
+                timeout.start()
+                try:
+                    for line in proc.stderr:
+                        print(line.rstrip(), flush=True)
+                        if line.startswith("capture "):
+                            name = Path(line.split()[1]).name
+                            subprocess.run(["import", "-window", "root", str(work / name)],
+                                           check=True, timeout=10)
+                    if proc.wait() != 0:
+                        raise RuntimeError("Linux smoke failed")
+                finally:
+                    timeout.cancel()
+                    if proc.poll() is None:
+                        proc.kill()
+            for name in ("home.png", "deck.png", "arena.png"):
+                if (work / name).stat().st_size < 10000:
+                    raise RuntimeError(f"Empty Xvfb capture: {name}")
+        else:
+            subprocess.run(launch, cwd=work, timeout=90, check=True)
     finally:
         if (work / "error.log").exists():
             print((work / "error.log").read_text(errors="replace")[-1200:])
