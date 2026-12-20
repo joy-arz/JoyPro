@@ -1422,6 +1422,8 @@ void Game::PopulateGameHostWindows() {
 	defaultStrings.emplace_back(btnHostPrepNotReady, 1219);
 	btnHostPrepNotReady->setVisible(false);
 	btnHostPrepStart = env->addButton(Scale(230, 280, 340, 305), wHostPrepare, BUTTON_HP_START, gDataManager->GetSysString(1215).data());
+	joy.invite = env->addButton(Scale(10, 280, 220, 305), wHostPrepare, -1, L"Discord invite");
+	joy.invite->setToolTipText(L"Open Discord Desktop, choose a friend or channel, then + and Invite to Play.");
 	defaultStrings.emplace_back(btnHostPrepStart, 1215);
 	btnHostPrepCancel = env->addButton(Scale(350, 280, 460, 305), wHostPrepare, BUTTON_HP_CANCEL, gDataManager->GetSysString(1210).data());
 	defaultStrings.emplace_back(btnHostPrepCancel, 1210);
@@ -2213,9 +2215,15 @@ bool Game::MainLoop() {
 			DrawBackImage(joy.mat[gGameConfig->joyTheme] ? joy.mat[gGameConfig->joyTheme] : imageManager.tBackGround, resized);
 			DrawDeckBd();
 		} else {
-			if(dInfo.isInLobby)
+			if(dInfo.isInLobby) {
 				discord.UpdatePresence(DiscordWrapper::IN_LOBBY);
-			else
+				const auto* label = DuelClient::is_local_host ? L"Discord: LAN unavailable" :
+					!gGameConfig->discordIntegration ? L"Discord: disabled" :
+					!discord.IsConnected() ? L"Discord: not connected" :
+					!discord.CanInvite() ? L"Discord: room not ready" : L"Invite via Discord";
+				if(wcscmp(joy.invite->getText(), label))
+					joy.invite->setText(label);
+			} else
 				discord.UpdatePresence(DiscordWrapper::MENU);
 			gSoundManager->PlayBGM(SoundManager::BGM::MENU, gGameConfig->loopMusic);
 			DrawJoyHome(resized);

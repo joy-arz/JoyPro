@@ -23,7 +23,10 @@ and public activity ID. Discord displays **EDOPro** and its registered icon;
 the activity state identifies JoyPro. Use desktop Discord with activity
 sharing enabled and check **Settings / Profile → System → Discord invites**.
 Keep JoyPro open, close any competing EDOPro instance, and host a server
-room (not LAN). Use Discord's **+ → Invite to Play** in a DM or channel.
+room (not LAN). The lobby's **Invite via Discord** control opens Discord
+or shows why invitations are unavailable. Use Discord's **+ → Invite to Play**
+in a DM or channel. If the server withholds a locked room's roster, the
+browser shows “Names not shared”.
 For the recipient, open JoyPro before accepting. JoyPro intentionally does
 not take over EDOPro's OS launch registration. Treat invitations as private:
 as in EDOPro, they can grant entry to locked rooms. The test harness checks
@@ -172,7 +175,8 @@ If a hosted Mac is unavailable, a maintainer can build the Mac client from
 a clean source export under `build-local/` with the same submodules and
 dependencies. Set `MACOSX_DEPLOYMENT_TARGET=13.0`, strip local debug paths
 before signing, run the native smoke test to `test.log` and stage the app
-there. Build Windows and its test harness in the main checkout. With a clean
+there. Windows builds separately on Ubuntu with pinned MinGW Lite and
+runs its tests on Windows Server. With a clean
 Git index, set `JOYPRO_MAC_BUILD` to the Mac export and run
 `python3 tools/joypro-release.py --stage-inputs`. This verifies the app,
 replay test report, update package, versions and absence of home-directory

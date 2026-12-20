@@ -44,6 +44,7 @@ void DiscordWrapper::UpdatePresence([[maybe_unused]] PresenceType type) {
 		Disconnect();
 		running = false;
 		connected = false;
+		hasInvite = false;
 		presence = CLEAR;
 		previous_gameid = 0;
 		return;
@@ -55,6 +56,7 @@ void DiscordWrapper::UpdatePresence([[maybe_unused]] PresenceType type) {
 	if(presence == type && previous_gameid == gameid)
 		return;
 	previous_gameid = gameid;
+	hasInvite = false;
 	presence = type;
 	if(type == CLEAR) {
 		Discord_ClearPresence();
@@ -129,6 +131,7 @@ void DiscordWrapper::UpdatePresence([[maybe_unused]] PresenceType type) {
 	discordPresence.largeImageKey = "game-icon";
 	discordPresence.largeImageText = "JoyPro / EDOPro";
 	discordPresence.partyId = partyid.data();
+	hasInvite = discordPresence.joinSecret != nullptr;
 	Discord_UpdatePresence(&discordPresence);
 #endif
 }

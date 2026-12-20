@@ -1814,6 +1814,19 @@ bool ClientField::OnCommonEvent(const irr::SEvent& event, bool& stopPropagation)
 			break;
 		}
 		case irr::gui::EGET_BUTTON_CLICKED: {
+			if(event.GUIEvent.Caller == mainGame->joy.invite) {
+				auto& rpc = mainGame->discord;
+				const auto* help = DuelClient::is_local_host ? L"Discord invitations require a server room. Use Servers instead of LAN." :
+					!gGameConfig->discordIntegration ? L"Enable Discord invites in Settings > System, then open Discord Desktop." :
+					!rpc.IsConnected() ? L"Open Discord Desktop and enable activity sharing. Close any competing EDOPro session." :
+					!rpc.CanInvite() ? L"No joinable room ID yet. Host a room through Servers to enable invitations." :
+					L"In Discord, select a DM or channel, then + > Invite to Play. Anyone with this invite can join, even if the room is locked.";
+				mainGame->stMessage->setText(help);
+				mainGame->PopupElement(mainGame->wMessage);
+				if(rpc.CanInvite())
+					Utils::SystemOpen(EPRO_TEXT("discord://-/channels/@me"), Utils::OPEN_URL);
+				return true;
+			}
 			if(event.GUIEvent.Caller == mainGame->gSettings.downloadArt) {
 				mainGame->maintenance.toggleArt(*mainGame);
 				return true;

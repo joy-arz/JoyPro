@@ -10,7 +10,7 @@ import json
 
 root = Path(__file__).resolve().parents[1]
 windows = "--windows" in sys.argv
-linux = sys.platform.startswith("linux")
+linux = sys.platform.startswith("linux") and not windows
 software_gl = "--software-gl" in sys.argv
 art_test = "--test-ignis" in sys.argv
 os.chdir(root / ("build-local/win-src/build" if windows else "build"))
@@ -44,12 +44,20 @@ if art_test:
     source = "#define JOY_TEST_ART\n" + source
 anchor = "driver->endScene();"
 assert source.count(anchor) == 1
-(work / "test.cpp").write_text(source.replace(anchor, anchor + '\n#include "joypro-smoke.inc"'))
+hook = '#include "joypro-smoke.inc"'
+if linux:
+    source = '#include <GL/gl.h>\n' + source
+    source = source.replace(anchor, hook + '\n' + anchor)
+else:
+    source = source.replace(anchor, anchor + '\n' + hook)
+(work / "test.cpp").write_text(source)
 game = "../../../gframe/game.cpp" if windows else "../gframe/game.cpp"
 options = ["config=release_win32", "CXX=i686-w64-mingw32-g++",
            "LDFLAGS=-L../../rpc ../../format.o -Wl,--undefined=__imp___vsnprintf -lmsvcrt-os"] if windows else ["config=release_arm64", "AR=ar"]
 if linux:
     options = ["config=release_x64", "AR=gcc-ar"]
+elif windows and sys.platform.startswith("linux"):
+    options = ["config=release_win32", "CXX=i686-w64-mingw32-g++"]
 commands = subprocess.check_output(["make", "-n", "-W", game, "-f", "ygoprodll.make",
                                     "verbose=1", *options], text=True)
 exe = root / "build-local/smoke.exe" if windows else work / "smoke"
@@ -82,38 +90,19 @@ for line in commands.splitlines():
         raise RuntimeError("Unexpected output in Premake command")
     if software_gl and "-c" not in args:
         args.insert(1, str(work / "software.o"))
+    if linux and "-c" not in args:
+        args.append("-lGL")
     subprocess.run([replace.get(arg, arg) for arg in args] + [f"-I{root}/gframe", f"-I{root}/tools"], check=True)
 if windows:
     subprocess.run(["i686-w64-mingw32-strip", exe], check=True)
 else:
     try:
         launch = [exe, "-C", str(work), "-m"] + ([] if art_test else ["-r"])
-        if "--xvfb-capture" in sys.argv:
-            # Mesa's GL_FRONT can read as a solid color under Xvfb. Capture
-            # the dedicated CI virtual display, never a local user's desktop.
-            assert linux and os.environ.get("GITHUB_ACTIONS") == "true"
-            import threading
-            with subprocess.Popen(launch, cwd=work, stderr=subprocess.PIPE, text=True) as proc:
-                timeout = threading.Timer(90, proc.kill)
-                timeout.start()
-                try:
-                    for line in proc.stderr:
-                        print(line.rstrip(), flush=True)
-                        if line.startswith("capture "):
-                            name = Path(line.split()[1]).name
-                            subprocess.run(["import", "-window", "root", str(work / name)],
-                                           check=True, timeout=10)
-                    if proc.wait() != 0:
-                        raise RuntimeError("Linux smoke failed")
-                finally:
-                    timeout.cancel()
-                    if proc.poll() is None:
-                        proc.kill()
+        subprocess.run(launch, cwd=work, timeout=90, check=True)
+        if linux:
             for name in ("home.png", "deck.png", "arena.png"):
                 if (work / name).stat().st_size < 10000:
-                    raise RuntimeError(f"Empty Xvfb capture: {name}")
-        else:
-            subprocess.run(launch, cwd=work, timeout=90, check=True)
+                    raise RuntimeError(f"Empty GL back buffer: {name}")
     finally:
         if (work / "error.log").exists():
             print((work / "error.log").read_text(errors="replace")[-1200:])

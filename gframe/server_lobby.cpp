@@ -128,9 +128,12 @@ void ServerLobby::FillOnlineRooms() {
 		roomListTable->setCellText(index, 4, banlist.data());
 		std::wstring players;
 		for(const auto& player : room.players)
-			players.append(player).append(L", ");
+			if(!player.empty())
+				players.append(player).append(L", ");
 		if(players.size())
 			players.erase(players.size() - 2);
+		else if(room.locked)
+			players = L"Names not shared";
 		roomListTable->setCellText(index, 5, players.data());
 		roomListTable->setCellText(index, 6, room.description.data());
 		roomListTable->setCellText(index, 7, room.started ? gDataManager->GetSysString(1986).data() : gDataManager->GetSysString(1987).data());
@@ -244,8 +247,11 @@ void ServerLobby::GetRoomsThread() {
 				room.info.sizes.side.min = GET("side_min", uint16_t);
 				room.info.sizes.side.max = GET("side_max", uint16_t);
 #undef GET
-				for(auto& obj2 : obj["users"])
-					room.players.push_back(BufferIO::DecodeUTF8(obj2["name"].get_ref<const std::string&>()));
+				for(const auto& user : obj["users"]) {
+					const auto name = user.find("name");
+					if(name != user.end() && name->is_string())
+						room.players.push_back(BufferIO::DecodeUTF8(name->get_ref<const std::string&>()));
+				}
 
 				roomsVector.push_back(std::move(room));
 			}

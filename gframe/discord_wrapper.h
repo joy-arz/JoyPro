@@ -31,6 +31,7 @@ public:
 	bool Initialize();
 	bool IsInitialized() const { return initialized; }
 	bool IsConnected() const { return connected; }
+	bool CanInvite() const { return running && connected && hasInvite; }
 	void UpdatePresence(PresenceType type);
 	void Check();
 private:
@@ -38,6 +39,7 @@ private:
 	bool running{ false };
 	bool initialized{ false };
 	bool connected{ false };
+	bool hasInvite{ false };
 	PresenceType presence{ CLEAR };
 	static void Connect();
 	static void Disconnect();

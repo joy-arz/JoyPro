@@ -19,20 +19,24 @@ case ${1:-} in
     ;;
   windows)
     cd build-local
+    export PATH="$PWD/mingw/bin:$PATH"
     mkdir -p win-src
     for path in premake5.lua gframe sfAudio subprojects tools; do
       test -e "win-src/$path" || ln -s "../../$path" "win-src/$path"
     done
-    # The cache uses a different C++ exception ABI from Homebrew MinGW.
-    i686-w64-mingw32-g++ -std=c++17 -Os -Iwin/installed/x86-mingw-static/include \
-      -c format.cc -o format.o
-    # Build the same upstream RPC revision with our MinGW exception ABI.
-    mkdir -p rpc
-    for unit in connection_win discord_register_win discord_rpc rpc_connection serialization; do
-      i686-w64-mingw32-g++ -std=c++17 -Os -DDISCORD_WINDOWS -Idiscord-src/include \
-        -isystem win/installed/x86-mingw-static/include -c "discord-src/src/$unit.cpp" -o "rpc/$unit.o"
-    done
-    i686-w64-mingw32-ar rcs rpc/libdiscord-rpc.a rpc/*.o
+    flags=""
+    if [[ "$(uname -s)" == Darwin ]]; then
+      # The cache uses a different C++ exception ABI from Homebrew MinGW.
+      i686-w64-mingw32-g++ -std=c++17 -Os -Iwin/installed/x86-mingw-static/include \
+        -c format.cc -o format.o
+      mkdir -p rpc
+      for unit in connection_win discord_register_win discord_rpc rpc_connection serialization; do
+        i686-w64-mingw32-g++ -std=c++17 -Os -DDISCORD_WINDOWS -Idiscord-src/include \
+          -isystem win/installed/x86-mingw-static/include -c "discord-src/src/$unit.cpp" -o "rpc/$unit.o"
+      done
+      i686-w64-mingw32-ar rcs rpc/libdiscord-rpc.a rpc/*.o
+      flags='-L../../rpc ../../format.o -Wl,--undefined=__imp___vsnprintf -lmsvcrt-os'
+    fi
     cd win-src
     ../premake5 gmake2 "$discord" --os=windows --architecture=x86 --no-core=true \
       --vcpkg-root=../win --no-direct3d --no-irrlicht-vendored-deps --no-joystick=true --sound=miniaudio
@@ -41,7 +45,7 @@ case ${1:-} in
     if [[ gframe/joypro.ico -nt "$resource" ]]; then rm -f "$resource"; fi
     make -C build -j"${JOBS:-3}" config=release_win32 CC=i686-w64-mingw32-gcc \
       CXX=i686-w64-mingw32-g++ AR=i686-w64-mingw32-ar RESCOMP=i686-w64-mingw32-windres \
-      LDFLAGS='-L../../rpc ../../format.o -Wl,--undefined=__imp___vsnprintf -lmsvcrt-os' ygoprodll
+      LDFLAGS="$flags" ygoprodll
     ;;
   *) echo "Use: bash tools/joypro-build.sh mac|windows|linux" >&2; exit 2 ;;
 esac

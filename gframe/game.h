@@ -565,6 +565,7 @@ public:
 		irr::gui::IGUIStaticText* historyTitle{};
 		irr::gui::IGUIButton* deckFolder{};
 		irr::gui::IGUIButton* settingsFolder{};
+		irr::gui::IGUIButton* invite{};
 		uint8_t activeTheme{255};
 		bool builtIn{};
 		irr::video::ITexture* marks{};

@@ -34,16 +34,18 @@ static void TestDiscord(ygo::Game& game) {
 	wrapper.UpdatePresence(DiscordWrapper::INITIALIZE);
 	wrapper.UpdatePresence(DiscordWrapper::IN_LOBBY);
 	if(!testHandlers.joinGame || !testInvite.empty()) std::_Exit(13);
+	DiscordUser user{};
+	testHandlers.ready(&user, testHandlers.payload);
 	game.dInfo.secret.host = {epro::Address("192.0.2.1"), 7911};
 	game.dInfo.secret.game_id = 123;
 	game.dInfo.secret.pass = L"fixture\"room";
 	wrapper.UpdatePresence(DiscordWrapper::IN_LOBBY);
-	if(!testPresence || testInvite.empty() || testInvite.size() >= 128) std::_Exit(14);
+	if(!wrapper.CanInvite() || !testPresence || testInvite.empty() || testInvite.size() >= 128) std::_Exit(14);
 	const auto packet = nlohmann::json::parse(testInvite);
 	if(packet.at("i") != 123 || packet.at("a") != "192.0.2.1" || packet.at("p") != 7911 || packet.at("s") != "fixture\"room")
 		std::_Exit(15);
 	wrapper.UpdatePresence(DiscordWrapper::MENU);
-	if(!testInvite.empty()) std::_Exit(16);
+	if(wrapper.CanInvite() || !testInvite.empty()) std::_Exit(16);
 	wrapper.UpdatePresence(DiscordWrapper::TERMINATE);
 	game.dInfo = std::move(saved);
 	fprintf(stderr, "Discord RPC fixture: callbacks, late room ID, party, payload and clearing passed\n");

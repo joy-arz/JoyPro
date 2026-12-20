@@ -5,7 +5,24 @@
 	static bool sawLive = false, sawReplay = false;
 	ms += delta_time;
 	auto snap = [&](const char* name) {
+#if EDOPRO_LINUX
+		// Mesa/Xvfb may not retain GL_FRONT after swapping the buffers.
+		const auto size = driver->getScreenSize();
+		const size_t stride = size.Width * 4;
+		std::vector<unsigned char> pixels(stride * size.Height);
+		glReadBuffer(GL_BACK);
+		glReadPixels(0, 0, size.Width, size.Height, GL_BGRA, GL_UNSIGNED_BYTE, pixels.data());
+		auto* image = driver->createImage(irr::video::ECF_A8R8G8B8, size);
+		if(!image) std::_Exit(2);
+		auto* dest = static_cast<unsigned char*>(image->getData());
+		for(unsigned row = 0; row < size.Height; ++row) {
+			memcpy(dest, pixels.data() + stride * (size.Height - row - 1), stride);
+			for(size_t i = 3; i < stride; i += 4) dest[i] = 255;
+			dest += image->getPitch();
+		}
+#else
 		auto* image = driver->createScreenShot();
+#endif
 		if(!image || !driver->writeImageToFile(image, Utils::ToPathString(name).data()))
 			std::_Exit(2);
 		image->drop();

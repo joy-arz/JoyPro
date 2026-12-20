@@ -7,7 +7,7 @@ on:
         required: true
         type: string
       staged_asset:
-        description: Optional draft asset ID for locally built Mac/Windows inputs
+        description: Optional draft asset ID for locally built Mac inputs
         type: string
       staged_sha256:
         description: SHA-256 from the local packaging command, required with staged_asset
@@ -33,7 +33,7 @@ jobs:
       - name: Provision Linux x86-64, X11 and Mesa
         run: |
           sudo apt-get update
-          sudo apt-get install -y 7zip xvfb xauth imagemagick libgl1-mesa-dri libglx-mesa0 libxrandr2 libxxf86vm1 libxi6 libxcursor1 libasound2t64
+          sudo apt-get install -y 7zip xvfb xauth libgl-dev libgl1-mesa-dri libglx-mesa0 libxrandr2 libxxf86vm1 libxi6 libxcursor1 libasound2t64
           bash tools/joypro-ci.sh
       - name: Compile Linux client
         run: |
@@ -41,7 +41,7 @@ jobs:
           file bin/x64/release/ygoprodll
           ldd bin/x64/release/ygoprodll
       - name: Exercise Linux puzzle, chat and replay
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' python3 tools/joypro-smoke.py --xvfb-capture
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' python3 tools/joypro-smoke.py
       - name: Verify Linux package and updater
         run: |
           python3 tools/joypro-release.py
@@ -102,15 +102,6 @@ jobs:
           path: build-local/release/
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-test
-          path: |
-            build-local/smoke.exe
-            tools/joypro-smoke.lua
-          if-no-files-found: error
-          retention-days: 1
-
   build:
     if: github.repository == 'joy-arz/JoyPro' && github.ref == 'refs/heads/master' && inputs.staged_asset == ''
     runs-on: macos-26
@@ -145,11 +136,6 @@ jobs:
           bash tools/joypro-build.sh mac
           bash tools/joypro-stage.sh mac
           codesign --verify --deep --strict bin/JoyPro-mac/JoyPro.app
-      - name: Build Windows client and standalone test harness
-        run: |
-          bash tools/joypro-build.sh windows
-          bash tools/joypro-stage.sh windows
-          python3 tools/joypro-smoke.py --windows
       - name: Package clean releases and corresponding source
         run: |
           python3 tools/joypro-release.py
@@ -162,14 +148,6 @@ jobs:
           path: build-local/release/
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-test
-          path: |
-            build-local/smoke.exe
-            tools/joypro-smoke.lua
-          if-no-files-found: error
-          retention-days: 1
       - name: Exercise Mac puzzle, chat and replay with software OpenGL
         run: python3 tools/joypro-smoke.py --software-gl
       - uses: actions/upload-artifact@v4
@@ -181,15 +159,47 @@ jobs:
             build-local/smoke-*/error.log
           retention-days: 7
 
+  windows-build:
+    if: github.repository == 'joy-arz/JoyPro' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - run: bash tools/joypro-ci.sh windows
+      - name: Cross-compile with EDOPro's MinGW toolchain
+        run: |
+          i686-w64-mingw32-g++ -v
+          bash tools/joypro-build.sh windows
+          python3 tools/joypro-smoke.py --windows
+          python3 tools/joypro-release.py --windows
+          cd build-local/release
+          sha256sum JoyPro-Windows* > windows.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: build-local/release/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-test
+          path: |
+            build-local/smoke.exe
+            tools/joypro-smoke.lua
+          if-no-files-found: error
+          retention-days: 1
+
   windows-test:
-    needs: [build, staged]
-    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.staged.result == 'success') }}
+    needs: windows-build
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: release-files
+          name: windows-release
       - uses: actions/download-artifact@v4
         with:
           name: windows-test
@@ -201,11 +211,13 @@ jobs:
           Copy-Item build-local/smoke.exe JoyPro-Windows-x86/
           Copy-Item tools/joypro-smoke.lua JoyPro-Windows-x86/puzzles/
           Set-Location JoyPro-Windows-x86
-          .\JoyPro.exe -c | Tee-Object -FilePath update-results.txt
-          if ($LASTEXITCODE -or !(Test-Path repositories/joypro-cdb/cards.cdb)) { throw "Database update failed" }
+          $p = Start-Process -FilePath "$PWD\JoyPro.exe" -WorkingDirectory "$PWD" -ArgumentList '-c' -Wait -PassThru -RedirectStandardOutput update-results.txt -RedirectStandardError update-errors.txt
+          Get-Content update-results.txt -Tail 3
+          Get-Content update-errors.txt -Tail 10
+          if ($p.ExitCode -or !(Test-Path repositories/joypro-cdb/cards.cdb)) { throw ("Database update failed: 0x{0:X8}" -f $p.ExitCode) }
           if (!(Test-Path repositories/lflists/0TCG.lflist.conf)) { throw "List update failed" }
-          .\smoke.exe -m -r
-          if ($LASTEXITCODE -or !(Test-Path arena.png)) { throw "Windows replay check failed" }
+          $test = Start-Process -FilePath "$PWD\smoke.exe" -WorkingDirectory "$PWD" -ArgumentList '-m','-r' -Wait -PassThru -NoNewWindow
+          if ($test.ExitCode -or !(Test-Path arena.png)) { throw ("Windows replay check failed: 0x{0:X8}" -f $test.ExitCode) }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -214,6 +226,7 @@ jobs:
             JoyPro-Windows-x86/*.png
             JoyPro-Windows-x86/error.log
             JoyPro-Windows-x86/update-results.txt
+            JoyPro-Windows-x86/update-errors.txt
           retention-days: 7
 
   publish:
@@ -229,12 +242,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: linux-release
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
       - name: Publish tested builds
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          cat linux.sha256 >> SHA256SUMS.txt
+          cat linux.sha256 windows.sha256 >> SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "JoyPro $TAG — Tournament Desk & Arcane Arena" --prerelease \

@@ -13,10 +13,24 @@ if [[ "$(uname -s)" = Linux ]]; then
   test "$(uname -m)" = x86_64
   fetch https://github.com/premake/premake-core/releases/download/v5.0.0-beta2/premake-5.0.0-beta2-linux.tar.gz premake.tar.gz \
     4186b8fd66b55df935280f55663c6e46fd568799d89b7ff6a3cfb20d58ff6224
-  fetch "$cache/installed_x64-linux.7z" linux.7z \
-    1e98f70db384e8e115dcfbbc7c309d62227978fcc1c9469df9ace9ed7a2614a1
-  archiver=$(command -v 7zz || command -v 7z)
-  "$archiver" x linux.7z -ovcpkg '-xr!tools'
+  if [[ ${1:-linux} == windows ]]; then
+    fetch "$cache/installed_x86-windows-mingw-static.zip" win.zip \
+      ef71a240c89a2f5d12dea4e1671ae619c830b9a460fa22b24638160afc9e97c2
+    unzip -q win.zip -d win
+    fetch https://github.com/redpanda-cpp/mingw-lite/releases/download/16.1.0-r0/x-mingw32-msvcrt-16.1.0-r0.tar.zst mingw.tar.zst \
+      7d0b2790ccca8fd80592972f5ec24327d43ec1200910c1c978949f587f95c6cd
+    tar --zstd -xf mingw.tar.zst
+    mkdir mingw
+    for part in binutils crt-target gcc gcc-lib headers mcfgthread winpthreads; do
+      cp -a "mingw32-msvcrt-16/AAB/$part/usr/local/." mingw/
+    done
+    echo "$PWD/mingw/bin" >> "${GITHUB_PATH:-/dev/null}"
+  else
+    fetch "$cache/installed_x64-linux.7z" linux.7z \
+      1e98f70db384e8e115dcfbbc7c309d62227978fcc1c9469df9ace9ed7a2614a1
+    archiver=$(command -v 7zz || command -v 7z)
+    "$archiver" x linux.7z -ovcpkg '-xr!tools'
+  fi
 else
 test "$(uname -m)" = arm64
 fetch https://github.com/premake/premake-core/releases/download/v5.0.0-beta2/premake-5.0.0-beta2-macosx.tar.gz premake.tar.gz \

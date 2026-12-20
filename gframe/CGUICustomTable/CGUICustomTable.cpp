@@ -896,7 +896,7 @@ void CGUICustomTable::draw() {
 
 	/*irr::video::SColor red = irr::video::SColor(255, 255, 100, 100);
 	irr::video::SColor gray = irr::video::SColor(100, 211, 211, 211);*/
-	static const irr::video::SColor normal = irr::video::SColor(255, 255, 255, 255);
+	const auto normal = skin->getColor(EGDC_BUTTON_TEXT);
 	u32 pos;
 	for(u32 i = 0; i < Rows.size(); ++i) {
 		if(Rows[i].Items[0].IsOverrideColor) {
@@ -926,7 +926,10 @@ void CGUICustomTable::draw() {
 				textRect.UpperLeftCorner.X = pos + CellWidthPadding;
 				textRect.LowerRightCorner.X = pos + Columns[j].Width - CellWidthPadding;
 				if((uintptr_t)Rows[i].Items[j].Data == 1) {
-					if(lockTexture) {
+					if(!lockTexture) {
+						font->draw(L"*", textRect, (s32)i == Selected ? skin->getColor(EGDC_HIGH_LIGHT_TEXT) : normal,
+							true, true, &clientClip);
+					} else {
 						auto temp = textRect;
 						temp.UpperLeftCorner += irr::core::vector2di(2, 2);
 						temp.LowerRightCorner -= irr::core::vector2di(2, 2);
