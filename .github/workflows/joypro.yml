@@ -220,7 +220,13 @@ jobs:
           New-Item -ItemType Directory -Path 'EDOPro test files/pics' -Force | Out-Null
           Copy-Item textures/joypro/proxy-dragon.png 'EDOPro test files/pics/1184620.png'
           Add-Content config/system.conf "`njoyLibrary = $PWD\EDOPro test files`nantialias = 0`nnoClientUpdates = 1"
-          $test = Start-Process -FilePath "$PWD\smoke.exe" -WorkingDirectory "$PWD" -ArgumentList '-m','-r' -Wait -PassThru -NoNewWindow
+          $test = Start-Process -FilePath "$PWD\smoke.exe" -WorkingDirectory "$PWD" -ArgumentList '-m','-r' -PassThru -RedirectStandardOutput smoke-out.txt -RedirectStandardError smoke-err.txt
+          if (!$test.WaitForExit(120000)) {
+            Get-Process -Id $test.Id | Select-Object MainWindowTitle
+            $test.Kill()
+            throw "Windows smoke timed out"
+          }
+          Get-Content smoke-err.txt -Tail 16
           if ($test.ExitCode -or !(Test-Path arena.png)) { throw ("Windows replay check failed: 0x{0:X8}" -f $test.ExitCode) }
       - uses: actions/upload-artifact@v4
         if: always()
@@ -231,6 +237,7 @@ jobs:
             JoyPro-Windows-x86/error.log
             JoyPro-Windows-x86/update-results.txt
             JoyPro-Windows-x86/update-errors.txt
+            JoyPro-Windows-x86/smoke-*.txt
           retention-days: 7
 
   publish:

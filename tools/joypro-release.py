@@ -66,6 +66,10 @@ for platform, triplet in targets:
         (out / foldername).mkdir()
     conf = out / "config/system.conf"
     lines = [line for line in conf.read_text().splitlines() if not line.startswith(("skin =", "showFPS =", "topdown_view =", "enable_music ="))]
+    if windows:
+        # -c runs before the GUI initializes Utils::GetWorkingDirectory().
+        # Resolve the bundle relative to the same directory as ./config.
+        lines.append("override_ssl_certificate_path = ./cacert.pem")
     conf.write_text("\n".join(lines + ["skin = none", "showFPS = 0", "topdown_view = 1", "enable_music = 0", ""]))
     # EDOPro processes repos in reverse order. Load the base database first,
     # then the release's official Delta overrides. Fetch it from Ignis rather
