@@ -54,6 +54,7 @@ for platform, triplet in targets:
     else:
         subprocess.run(["i686-w64-mingw32-strip", "-o", out / "JoyPro.exe",
                         "build-local/win-src/bin/release/ygoprodll.exe"], check=True)
+        shutil.copy("build-local/cacert.pem", out)
     # Do not publish personal preferences, update checkouts, pictures, BGM,
     # third-party skins, official icons, cached binaries or replay files.
     for sub in ("config", "fonts", "deck", "script"):

@@ -216,6 +216,10 @@ jobs:
           Get-Content update-errors.txt -Tail 10
           if ($p.ExitCode -or !(Test-Path repositories/joypro-cdb/cards.cdb)) { throw ("Database update failed: 0x{0:X8}" -f $p.ExitCode) }
           if (!(Test-Path repositories/lflists/0TCG.lflist.conf)) { throw "List update failed" }
+          # Use the same isolated artwork fixture as the Mac and Linux tests.
+          New-Item -ItemType Directory -Path 'EDOPro test files/pics' -Force | Out-Null
+          Copy-Item textures/joypro/proxy-dragon.png 'EDOPro test files/pics/1184620.png'
+          Add-Content config/system.conf "`njoyLibrary = $PWD\EDOPro test files`nantialias = 0`nnoClientUpdates = 1"
           $test = Start-Process -FilePath "$PWD\smoke.exe" -WorkingDirectory "$PWD" -ArgumentList '-m','-r' -Wait -PassThru -NoNewWindow
           if ($test.ExitCode -or !(Test-Path arena.png)) { throw ("Windows replay check failed: 0x{0:X8}" -f $test.ExitCode) }
       - uses: actions/upload-artifact@v4

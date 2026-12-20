@@ -14,6 +14,9 @@ if [[ "$(uname -s)" = Linux ]]; then
   fetch https://github.com/premake/premake-core/releases/download/v5.0.0-beta2/premake-5.0.0-beta2-linux.tar.gz premake.tar.gz \
     4186b8fd66b55df935280f55663c6e46fd568799d89b7ff6a3cfb20d58ff6224
   if [[ ${1:-linux} == windows ]]; then
+    # The static Windows libgit2 and curl use OpenSSL, not the OS trust store.
+    fetch https://curl.se/ca/cacert-2026-12-03.pem cacert.pem \
+      e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12
     fetch "$cache/installed_x86-windows-mingw-static.zip" win.zip \
       ef71a240c89a2f5d12dea4e1671ae619c830b9a460fa22b24638160afc9e97c2
     unzip -q win.zip -d win

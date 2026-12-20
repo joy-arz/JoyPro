@@ -176,7 +176,9 @@ a clean source export under `build-local/` with the same submodules and
 dependencies. Set `MACOSX_DEPLOYMENT_TARGET=13.0`, strip local debug paths
 before signing, run the native smoke test to `test.log` and stage the app
 there. Windows builds separately on Ubuntu with pinned MinGW Lite and
-runs its tests on Windows Server. With a clean
+runs its tests on Windows Server. Windows bundles the public Mozilla CA
+roots from [curl's CA extract](https://curl.se/docs/caextract.html)
+(MPL 2.0) for OpenSSL certificate validation. With a clean
 Git index, set `JOYPRO_MAC_BUILD` to the Mac export and run
 `python3 tools/joypro-release.py --stage-inputs`. This verifies the app,
 replay test report, update package, versions and absence of home-directory
