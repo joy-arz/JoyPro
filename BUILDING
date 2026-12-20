@@ -1,0 +1,29 @@
+JoyPro requires Python 3.10 or later, Git, curl, make and a C++17 compiler.
+Use a clean working directory per target. Git checkouts require
+git submodule update --init --recursive. The full JoyPro-source.tar.gz
+archive already contains the required submodules.
+
+Linux x86-64 (Ubuntu 24.04, X11, Mesa, 7zip, Xvfb and xauth)
+    bash tools/joypro-ci.sh
+    bash tools/joypro-build.sh linux
+    xvfb-run -a -s '-screen 0 1920x1080x24' python3 tools/joypro-smoke.py
+
+Windows x86 (cross-compile on Ubuntu 24.04 with unzip and zstd)
+    bash tools/joypro-ci.sh windows
+    export PATH="$PWD/build-local/mingw/bin:$PATH"
+    bash tools/joypro-build.sh windows
+    python3 tools/joypro-smoke.py --windows
+
+macOS arm64 (Apple command line tools, Rosetta, 7zz and unzip)
+    bash tools/joypro-ci.sh
+    export MACOSX_DEPLOYMENT_TARGET=13.0
+    export CFLAGS="-ffile-prefix-map=$PWD=."
+    export CXXFLAGS="$CFLAGS"
+    bash tools/joypro-build.sh mac
+    strip -S -x bin/arm64/release/ygoprodll.app
+    python3 tools/joypro-smoke.py
+    bash tools/joypro-stage.sh mac
+
+For release packaging from a recursive Git checkout, run
+python3 tools/joypro-release.py (add --windows for the Windows target).
+See .github/workflows/joypro.yml for runner dependencies and native tests.

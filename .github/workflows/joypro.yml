@@ -264,7 +264,11 @@ jobs:
           cat linux.sha256 windows.sha256 >> SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "JoyPro $TAG — Tournament Desk & Arcane Arena" --prerelease \
-            --notes "Unofficial native EDOPro fork. Extract the whole ZIP into a writable folder. First launch needs internet for Project Ignis data; wait for Repositories. Missing pictures download on demand. Use Settings / Profile → EDOPro files for decks and preloading. No card art or WindBot bundled. Mac arm64 is ad-hoc signed, not notarized. Windows x86 uses OpenGL. Linux x86-64 targets Ubuntu 24.04 with X11 or XWayland. JPU files are for the in-app updater. Corresponding source, including submodules, is in JoyPro-source.tar.gz. AGPL-3.0-or-later." \
+            --title "JoyPro $TAG" --latest \
+            --notes "Download the ZIP for your platform and extract it into a writable folder. The first launch requires internet access to download Project Ignis data. Card images download on demand.
+
+          macOS 13+ (Apple Silicon, ad-hoc signed, not notarized), Windows (x86, OpenGL), or Ubuntu 24.04 (x86-64, X11 or XWayland).
+
+          JPU files are for automatic updates. JoyPro is an unofficial EDOPro fork licensed under AGPL-3.0-or-later. JoyPro-source.tar.gz includes the corresponding source and submodules." \
             JoyPro-macOS-arm64.zip JoyPro-Windows-x86.zip JoyPro-Linux-x86_64.zip JoyPro-source.tar.gz SHA256SUMS.txt \
             JoyPro-macOS-arm64.jpu JoyPro-Windows-x86.jpu JoyPro-Linux-x86_64.jpu

@@ -16,7 +16,7 @@
 #include <thread>
 
 #ifndef JOYPRO_VERSION
-#define JOYPRO_VERSION "v0.1.3"
+#define JOYPRO_VERSION "v0.1.4"
 #endif
 
 namespace joypro {

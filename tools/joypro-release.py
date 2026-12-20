@@ -33,7 +33,14 @@ if local:
         raise RuntimeError("Mac fixture did not pass")
 
 def tree(src, dest, *exclude):
-    shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".git*", ".DS_Store", *exclude))
+    shutil.copytree(src, dest, ignore=shutil.ignore_patterns(
+        ".git*", ".DS_Store", ".editorconfig", "*.md", "*.markdown", *exclude))
+
+def public_member(member):
+    # Tar defaults to the packager's local user and group.
+    member.uid = member.gid = 0
+    member.uname = member.gname = ""
+    return member
 
 windows = "--windows" in sys.argv
 linux = sys.platform.startswith("linux") and not windows
@@ -82,24 +89,26 @@ for platform, triplet in targets:
                           "should_update": True, "should_read": True})
     config.write_text(json.dumps(data, indent=2) + "\n")
     tree("notices", out / "notices")
-    for f in ("LICENSE", "COPYING", "JOYPRO.md"):
+    for f in ("LICENSE", "COPYING"):
         shutil.copy(f, out)
+    # Preserve attribution separately from the upstream development guides.
+    for resource in ("sound", "textures"):
+        credits = (dist / resource / "CREDITS.md").read_text()
+        (out / "notices" / f"CREDITS.{resource}").write_text(
+            credits.replace("```", "").replace("# ", ""))
+    license_text = (dist / "script/README.md").read_text().split("## Copyright notice and license", 1)[1]
+    (out / "notices/LICENSE.scripts").write_text(license_text.replace("```", "").strip() + "\n")
     for dep in ("Irrlicht", "ocgcore"):
         shutil.copy(f"subprojects/{dep}/LICENSE", out / "notices" / f"LICENSE.{dep}")
     for notice in (root / "build-local" / triplet / "share").glob("*/copyright"):
         shutil.copy(notice, out / "notices" / f"copyright.{notice.parent.name}")
-    (out / "START-HERE.txt").write_text(
-        "JoyPro — unofficial EDOPro fork, AGPL v3 or later.\n"
-        "Extract the entire folder somewhere writable. Launch JoyPro from inside it.\n"
-        "First launch requires Internet. Wait for all four repositories to finish before playing.\n"
-        "Keep your personal decks in deck/, never under repositories/. No card artwork is bundled.\n"
-        "Open Settings / Profile > EDOPro files to import decks and link your picture folder.\n"
-        "For Discord invites, run JoyPro before accepting. Discord uses EDOPro's activity identity.\n"
-        f"Source and build instructions: https://github.com/joy-arz/JoyPro/tree/{sha}\n"
-        "Download the matching JoyPro-source.tar.gz from the same GitHub release.\n")
+    (out / "notices/SOURCE").write_text(
+        "JoyPro, an unofficial EDOPro fork. GNU AGPL v3 or later.\n"
+        f"Source: https://github.com/joy-arz/JoyPro/tree/{sha}\n"
+        "Corresponding source including submodules: JoyPro-source.tar.gz in this release.\n")
     with zipfile.ZipFile(release / f"{folder}.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for path in sorted(out.rglob("*")):
-            if path.is_symlink() or ".git" in path.parts:
+            if path.is_symlink() or ".git" in path.parts or path.suffix.lower() in {".md", ".markdown"}:
                 raise ValueError(path)
             z.write(path, path.relative_to(out.parent))
     # Update payload: never ship a config, a deck or an arbitrary script to
@@ -129,7 +138,9 @@ with tarfile.open(release / "JoyPro-source.tar.gz", "w:gz") as archive:
             file = Path(folder) / name
             if not name or file.is_dir() or str(file).startswith("ios-assets/") or file.name in {"ygopro.ico", "ygopro.icns"}:
                 continue
-            archive.add(file, arcname=Path("JoyPro-source") / file, recursive=False)
+            if file.suffix.lower() in {".md", ".markdown"} or "Irrlicht.pmdoc" in file.parts:
+                continue
+            archive.add(file, arcname=Path("JoyPro-source") / file, recursive=False, filter=public_member)
 with (release / "SHA256SUMS.txt").open("w") as sums:
     for path in sorted(release.iterdir()):
         if path.name != "SHA256SUMS.txt":
@@ -150,8 +161,8 @@ if local:
     staged = root / "build-local" / f"ci-{sha[:12]}.tar.gz"
     with tarfile.open(staged, "x:gz") as bundle:
         for name in ("revision", "version"):
-            bundle.add(output / name, arcname=name)
+            bundle.add(output / name, arcname=name, filter=public_member)
         for file in sorted(release.iterdir()):
-            bundle.add(file, arcname=f"build-local/release/{file.name}")
+            bundle.add(file, arcname=f"build-local/release/{file.name}", filter=public_member)
     print(staged.name, hashlib.sha256(staged.read_bytes()).hexdigest())
     scratch.cleanup()

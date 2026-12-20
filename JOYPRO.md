@@ -1,8 +1,6 @@
 # JoyPro native client
 
 Client fork of `edo9300/edopro` at `757987014ac2a735d76e37dcda5723588573d7fa` (41.0.2).
-The `design-preview` folder is a separate synthetic comparison tool. Neither
-the app nor the executable loads its HTML, CSS, JS or screenshots.
 
 ## Downloads and first launch
 
@@ -116,7 +114,7 @@ must bump `JOYPRO_VERSION` in `gframe/joy_maintenance.cpp` to the new tag.
   read locally supplied images in the build's `pics/` by card ID. Known cards
   without pictures use original generic illustrations, not the real card art.
   The name, rules text and statistics come from the actual databases.
-- The standalone Go downloader and WindBot are not included. Missing WindBot
+- WindBot is not included. Missing WindBot
   config can produce a log entry. This does not prevent puzzle play.
 
 ## Rebuild
@@ -141,10 +139,10 @@ fresh Apple Silicon checkout provisions the inputs below (requires Rosetta,
   `edo9300/edopro-vcpkg-cache` release `20261214`, respectively
   `installed_aarch64-osx-cctools.7z` and `installed_x86-windows-mingw-static.zip`.
   The Mac cache supplies the forked Irrlicht library; Windows builds it from
-  the submodule. The installed 7z did not extract two unused bzip2 executables.
+  the submodule.
 - `format.cc` from `fmtlib/fmt` tag `12.1.0`, `src/format.cc`, for the
   matching MinGW C++ exception ABI. Use Apple command-line tools and Homebrew
-  `i686-w64-mingw32` (GCC 16.2.0 on this host).
+  `i686-w64-mingw32`.
 - `discord-src` from `edo9300/discord-rpc` commit
   `eeedcfced6751b4025100bbc89808f2987d48934`, matching the upstream cache.
   As with fmt, recompile for the host's MinGW exception ABI. See
